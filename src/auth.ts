@@ -1,0 +1,97 @@
+import { createClient } from '@supabase/supabase-js'
+import { useEffect, useState } from 'react'
+import { supabaseConfig } from './config'
+import type { Database, Profile } from './database'
+
+const client = supabaseConfig
+  ? createClient<Database>(supabaseConfig.url, supabaseConfig.key, {
+      auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false },
+    })
+  : null
+
+type AuthorizedProfile = Pick<Profile, 'id' | 'display_name' | 'role'>
+type Access =
+  | { kind: 'unconfigured' | 'loading' | 'signed-out' }
+  | { kind: 'denied' | 'failed'; userId: string }
+  | { kind: 'authorized'; userId: string; profile: AuthorizedProfile }
+type CheckedAccess = Extract<Access, { userId: string }>
+
+export function useAccess() {
+  const [userId, setUserId] = useState<string | null>()
+  const [checked, setChecked] = useState<CheckedAccess | null>(null)
+  const [revision, setRevision] = useState(0)
+
+  useEffect(() => {
+    const subscription = client?.auth.onAuthStateChange((event, session) => {
+      const nextId = session?.user.id ?? null
+      setUserId(nextId)
+      if (!nextId || event === 'TOKEN_REFRESHED') setChecked(null)
+      if (nextId && event === 'TOKEN_REFRESHED') setRevision((value) => value + 1)
+    })
+    return () => subscription?.data.subscription.unsubscribe()
+  }, [])
+
+  useEffect(() => {
+    const authClient = client
+    if (!authClient || !userId) return
+    const request = new AbortController()
+
+    void (async () => {
+      try {
+        const { data: profile, error } = await authClient
+          .from('authorized_profiles')
+          .select('id, display_name, role')
+          .eq('id', userId)
+          .abortSignal(request.signal)
+          .maybeSingle()
+
+        if (request.signal.aborted) return
+        if (error) setChecked({ kind: 'failed', userId })
+        else if (!profile) setChecked({ kind: 'denied', userId })
+        else setChecked({ kind: 'authorized', userId, profile })
+      } catch {
+        if (!request.signal.aborted) setChecked({ kind: 'failed', userId })
+      }
+    })()
+
+    return () => request.abort()
+  }, [revision, userId])
+
+  const retry = () => {
+    setChecked(null)
+    setRevision((value) => value + 1)
+  }
+
+  let access: Access = { kind: 'loading' }
+  if (!client) access = { kind: 'unconfigured' }
+  else if (userId === null) access = { kind: 'signed-out' }
+  else if (checked && checked.userId === userId) access = checked
+
+  return { access, retry }
+}
+
+export async function signIn(email: string, password: string): Promise<string | null> {
+  if (!client) return 'تنظیمات ورود کامل نیست.'
+  try {
+    const { error } = await client.auth.signInWithPassword({ email, password })
+    if (!error) return null
+    if (error.code === 'invalid_credentials' || error.code === 'email_not_confirmed') {
+      return 'ورود با این ایمیل و گذرواژه ممکن نیست. اطلاعات ورود را بررسی کنید.'
+    }
+    if (error.status === 429) return 'تعداد تلاش‌ها زیاد است. کمی بعد دوباره تلاش کنید.'
+  } catch {
+    return 'ارتباط با سرویس ورود برقرار نشد. دوباره تلاش کنید.'
+  }
+  return 'ورود انجام نشد. دوباره تلاش کنید.'
+}
+
+export async function signOut(): Promise<string | null> {
+  if (!client) return null
+  try {
+    const { error } = await client.auth.signOut({ scope: 'local' })
+    if (!error) return null
+  } catch {
+    return 'خروج انجام نشد. دوباره تلاش کنید.'
+  }
+  return 'خروج انجام نشد. دوباره تلاش کنید.'
+}
