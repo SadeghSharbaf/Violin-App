@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react'
 import { supabaseConfig } from './config'
 import type { Database, Profile } from './database'
 
-const client = supabaseConfig
+export const client = supabaseConfig
   ? createClient<Database>(supabaseConfig.url, supabaseConfig.key, {
       auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false },
     })
