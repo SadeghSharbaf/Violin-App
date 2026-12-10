@@ -2,12 +2,12 @@ import {
   ArrowDown, ArrowUp, Check, Clock3, Crosshair, History, MoreHorizontal, Pause, Pencil, Play, Plus,
   RotateCcw, Star, Target, Trash2, TriangleAlert, X,
 } from 'lucide-react'
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { FormEvent, ReactNode } from 'react'
 import { client } from './auth'
 import { LOCALE, TIME_ZONE } from './config'
 import type {
-  DailyPracticeItem, InstructorExercise, PracticeCategory, PracticeReason, PracticeSession, PracticeTimer,
+  DailyPracticeItem, InstructorExercise, PracticeCategory, PracticeReason, PracticeSession,
   Role, StudentExercise,
 } from './database'
 import {
@@ -69,6 +69,8 @@ type EditorSeed = {
 
 export function PracticeWorkspace({ userId, role, growth = false }: { userId: string; role: Role; growth?: boolean }) {
   const [snapshot, setSnapshot] = useState<PracticeSnapshot | null>(null)
+  const snapshotRef = useRef<{ userId: string; role: Role; date: string; snapshot: PracticeSnapshot } | null>(null)
+  const snapshotRequest = useRef(0)
   const [history, setHistory] = useState<PracticeSession[]>([])
   const [historyLoading, setHistoryLoading] = useState(true)
   const [historyPlanTotals, setHistoryPlanTotals] = useState<Record<string, number>>({})
@@ -84,23 +86,46 @@ export function PracticeWorkspace({ userId, role, growth = false }: { userId: st
   const [exerciseOpen, setExerciseOpen] = useState(false)
   const [tick, setTick] = useState(Date.now())
   const [historyMonth, setHistoryMonth] = useState(() => tehranDate().slice(0, 7))
-  const reload = useCallback(async () => {
+  function getCurrentSnapshot() {
+    const current = snapshotRef.current
+    if (!current || current.userId !== userId || current.role !== role || current.date !== date) return null
+    return current.snapshot
+  }
+
+  const reload = useCallback(async (): Promise<boolean> => {
+    const request = ++snapshotRequest.current
+    snapshotRef.current = null
     setError(null)
     setSnapshot(null)
-    const result = await loadPractice(userId, role, date)
-    if (role === 'student' && !result.plan && date === tehranDate()) {
-      await ensureDailyPlan(userId, date, true)
-      setSnapshot(await loadPractice(userId, role, date))
-    } else {
+    try {
+      let result = await loadPractice(userId, role, date)
+      if (request !== snapshotRequest.current) return false
+      if (role === 'student' && !result.plan && date === tehranDate()) {
+        await ensureDailyPlan(userId, date, true)
+        if (request !== snapshotRequest.current) return false
+        result = await loadPractice(userId, role, date)
+      }
+      if (request !== snapshotRequest.current) return false
+      snapshotRef.current = { userId, role, date, snapshot: result }
       setSnapshot(result)
+      return true
+    } catch (cause) {
+      if (request === snapshotRequest.current) {
+        setError(cause instanceof Error ? cause.message : 'بارگذاری انجام نشد.')
+      }
+      return false
     }
   }, [date, role, userId])
   const refresh = useCallback(() => {
-    void reload().catch((cause: unknown) => setError(cause instanceof Error ? cause.message : 'بارگذاری انجام نشد.'))
+    void reload()
   }, [reload])
 
   useEffect(() => {
-    void reload().catch((cause: unknown) => setError(cause instanceof Error ? cause.message : 'بارگذاری انجام نشد.'))
+    void reload()
+    return () => {
+      snapshotRequest.current += 1
+      snapshotRef.current = null
+    }
   }, [reload])
 
   useEffect(() => {
@@ -199,8 +224,8 @@ export function PracticeWorkspace({ userId, role, growth = false }: { userId: st
     setNotice(null)
     try {
       await action()
-      await reload()
-      if (success) setNotice(success)
+      const refreshed = await reload()
+      if (success && refreshed) setNotice(success)
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'ذخیره انجام نشد.')
     } finally {
@@ -211,31 +236,44 @@ export function PracticeWorkspace({ userId, role, growth = false }: { userId: st
   const isToday = date === tehranDate()
 
   async function beginTimer(item: DailyPracticeItem) {
+    const currentSnapshot = getCurrentSnapshot()
+    if (!currentSnapshot) return setError('برای شروع تمرین، ابتدا دفتر را بارگذاری کنید.')
     if (!isToday) return setError('زمان‌سنج فقط برای برنامهٔ امروز فعال است.')
+    const currentItem = currentSnapshot.items.find((entry) => entry.id === item.id)
+    if (!currentItem) return setError('این تمرین دیگر در برنامهٔ روزانه نیست. دفتر را تازه‌سازی کنید.')
+    if (busy || currentSnapshot.timer) return
     await perform(async () => {
       await startTimer({
-        student_id: userId, plan_item_id: item.id, exercise_id: item.exercise_id,
-        title: item.title, category: item.category, planned_seconds: item.planned_seconds,
+        student_id: userId, plan_item_id: currentItem.id, exercise_id: currentItem.exercise_id,
+        title: currentItem.title, category: currentItem.category, planned_seconds: currentItem.planned_seconds,
         started_at: new Date().toISOString(),
       })
     })
   }
 
   async function timerAction(action: 'pause' | 'resume' | 'finish' | 'cancel') {
-    if (!timer || busy) return
+    const currentTimer = getCurrentSnapshot()?.timer
+    if (!currentTimer || busy) return
     if (action === 'cancel' && !window.confirm('زمان‌سنج لغو شود؟ این تمرین در سوابق ثبت نخواهد شد.')) return
+    const currentElapsed = currentTimer.accumulated_seconds + (currentTimer.is_running && currentTimer.started_at
+      ? Math.max(0, Math.floor((Date.now() - new Date(currentTimer.started_at).getTime()) / 1000)) : 0)
     await perform(async () => {
-      if (action === 'pause') await updateTimer(timer, false, elapsed)
-      if (action === 'resume') await updateTimer(timer, true, elapsed)
-      if (action === 'finish') await finishTimer(timer, elapsed)
-      if (action === 'cancel') await cancelTimer(timer.id)
+      if (action === 'pause') await updateTimer(currentTimer, false, currentElapsed)
+      if (action === 'resume') await updateTimer(currentTimer, true, currentElapsed)
+      if (action === 'finish') await finishTimer(currentTimer, currentElapsed)
+      if (action === 'cancel') await cancelTimer(currentTimer.id)
     }, action === 'finish' ? 'زمان تمرین ثبت شد.' : undefined)
   }
 
   async function submitPlan(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
+    const currentSnapshot = getCurrentSnapshot()
+    if (!currentSnapshot) return setError('برای تغییر برنامه، ابتدا دفتر را بارگذاری کنید.')
     if (!isToday) return setError('برنامهٔ روزهای گذشته فقط برای مشاهده است.')
-    if (timer) return setError('برای تغییر برنامه ابتدا زمان‌سنج را پایان دهید یا لغو کنید.')
+    if (currentSnapshot.timer) return setError('برای تغییر برنامه ابتدا زمان‌سنج را پایان دهید یا لغو کنید.')
+    if (busy) return
+    const editedItem = editor?.id ? currentSnapshot.items.find((item) => item.id === editor.id) : undefined
+    if (editor?.id && !editedItem) return setError('این تمرین دیگر در برنامه نیست. دفتر را تازه‌سازی کنید.')
     const form = new FormData(event.currentTarget)
     const duration = Number(form.get('duration'))
     if (!Number.isInteger(duration) || duration < 1 || duration > 480) {
@@ -247,8 +285,8 @@ export function PracticeWorkspace({ userId, role, growth = false }: { userId: st
     const category = String(form.get('category')) as PracticeCategory
     const exerciseId = String(form.get('exercise_id') ?? '') || null
     await perform(async () => {
-      const currentPlan = snapshot.plan ?? await ensureDailyPlan(userId, date, date === tehranDate())
-      const position = editor?.id ? snapshot.items.find((item) => item.id === editor.id)?.position ?? snapshot.items.length : snapshot.items.length
+      const currentPlan = currentSnapshot.plan ?? await ensureDailyPlan(userId, date, date === tehranDate())
+      const position = editedItem?.position ?? currentSnapshot.items.length
       await savePlanItem(currentPlan.id, userId, {
         id: editor?.id, title, category, planned_seconds: duration * 60,
         description: String(form.get('description') ?? '').trim(), position, exercise_id: exerciseId,
@@ -259,6 +297,11 @@ export function PracticeWorkspace({ userId, role, growth = false }: { userId: st
 
   async function submitLog(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
+    const currentSnapshot = getCurrentSnapshot()
+    if (!currentSnapshot) return setError('برای ثبت تمرین، ابتدا دفتر را بارگذاری کنید.')
+    if (busy) return
+    const currentItem = logTarget && currentSnapshot.items.find((item) => item.id === logTarget.id)
+    if (logTarget && !currentItem) return setError('تمرین انتخاب‌شده دیگر در برنامه نیست. آن را دوباره انتخاب کنید.')
     const form = new FormData(event.currentTarget)
     const title = String(form.get('title') ?? '').trim()
     const minutes = Number(form.get('duration'))
@@ -271,14 +314,14 @@ export function PracticeWorkspace({ userId, role, growth = false }: { userId: st
     const assessmentValue = String(form.get('assessment') ?? '')
     const timestamp = new Date(`${localDate}T12:00:00+03:30`).toISOString()
     const originalSessionDate = editor?.session ? tehranDate(new Date(editor.session.practiced_at)) : null
-    const planItemId = logTarget && snapshot.plan?.practice_date === localDate
-      ? logTarget.id
+    const planItemId = currentItem && currentSnapshot.plan?.practice_date === localDate
+      ? currentItem.id
       : originalSessionDate === localDate ? editor?.session?.plan_item_id ?? null : null
     await perform(async () => {
       await saveSession({
         student_id: userId, plan_item_id: planItemId,
         exercise_id: savedExerciseId,
-        title, category: (String(form.get('category')) as PracticeCategory) || logTarget?.category || 'general',
+        title, category: (String(form.get('category')) as PracticeCategory) || currentItem?.category || 'general',
         duration_seconds: minutes * 60, practiced_at: timestamp,
         self_assessment: assessmentValue ? Number(assessmentValue) : null,
         notes: String(form.get('notes') ?? '').trim(),
@@ -289,15 +332,23 @@ export function PracticeWorkspace({ userId, role, growth = false }: { userId: st
   }
 
   async function moveItem(item: DailyPracticeItem, direction: -1 | 1) {
-    if (!isToday || timer || !snapshot?.plan) return
-    const ordered = [...snapshot.items]
+    const currentSnapshot = getCurrentSnapshot()
+    if (!currentSnapshot || !isToday || currentSnapshot.timer || busy) return
+    const plan = currentSnapshot.plan
+    if (!plan) return
+    if (!currentSnapshot.items.some((entry) => entry.id === item.id)) return setError('این تمرین دیگر در برنامه نیست. دفتر را تازه‌سازی کنید.')
+    const ordered = [...currentSnapshot.items]
     const from = ordered.findIndex((entry) => entry.id === item.id)
     const to = from + direction
     if (to < 0 || to >= ordered.length) return
-    ;[ordered[from], ordered[to]] = [ordered[to], ordered[from]]
+    const fromItem = ordered[from]
+    const toItem = ordered[to]
+    if (!fromItem || !toItem) return
+    ordered[from] = toItem
+    ordered[to] = fromItem
     await perform(async () => {
       for (const [position, row] of ordered.entries()) {
-        await savePlanItem(snapshot.plan!.id, userId, {
+        await savePlanItem(plan.id, userId, {
           id: row.id, title: row.title, category: row.category, planned_seconds: row.planned_seconds,
           description: row.description, position, exercise_id: row.exercise_id,
         })
@@ -305,11 +356,26 @@ export function PracticeWorkspace({ userId, role, growth = false }: { userId: st
     })
   }
 
+  async function removePlanItem(item: DailyPracticeItem) {
+    const currentSnapshot = getCurrentSnapshot()
+    if (!currentSnapshot) return setError('برای تغییر برنامه، ابتدا دفتر را بارگذاری کنید.')
+    if (!isToday || currentSnapshot.timer || busy) return
+    if (!currentSnapshot.items.some((entry) => entry.id === item.id)) {
+      return setError('این تمرین دیگر در برنامه نیست. دفتر را تازه‌سازی کنید.')
+    }
+    await perform(() => deletePlanItem(item.id), 'تمرین از برنامه حذف شد.')
+  }
+
   async function copyRecommendation(item: PracticeSnapshot['weeklyItems'][number]) {
-    if (!isToday || timer || !snapshot?.plan) return
-    await perform(() => savePlanItem(snapshot.plan!.id, userId, {
-      title: item.title, category: item.category, planned_seconds: item.recommended_seconds,
-      description: item.instructions, position: snapshot.items.length, exercise_id: null,
+    const currentSnapshot = getCurrentSnapshot()
+    if (!currentSnapshot || !isToday || currentSnapshot.timer || busy) return
+    const plan = currentSnapshot.plan
+    if (!plan) return
+    const currentItem = currentSnapshot.weeklyItems.find((entry) => entry.id === item.id)
+    if (!currentItem) return setError('این پیشنهاد دیگر در دسترس نیست. دفتر را تازه‌سازی کنید.')
+    await perform(() => savePlanItem(plan.id, userId, {
+      title: currentItem.title, category: currentItem.category, planned_seconds: currentItem.recommended_seconds,
+      description: currentItem.instructions, position: currentSnapshot.items.length, exercise_id: null,
     }), 'تمرین پیشنهادی به برنامهٔ امروز اضافه شد.')
   }
 
@@ -361,13 +427,25 @@ export function PracticeWorkspace({ userId, role, growth = false }: { userId: st
               <Button className="timer-action timer-finish" disabled={busy} onClick={() => void timerAction('finish')}><Check size={17} />پایان و ثبت</Button>
               <button type="button" className="timer-cancel" disabled={busy} onClick={() => void timerAction('cancel')}>لغو</button>
             </div>
-          </div> : isToday ? <Button className="overview-start" onClick={() => snapshot.items[0] && void beginTimer(snapshot.items[0])} disabled={!snapshot.items.length || busy}>
+          </div> : isToday ? <Button className="overview-start" onClick={() => {
+            const firstItem = snapshot.items[0]
+            if (firstItem) void beginTimer(firstItem)
+          }} disabled={!snapshot.items.length || busy}>
             <Play size={18} fill="currentColor" />شروع تمرین امروز
           </Button> : <p className="past-day-note">سوابق این روز فقط برای مرور نمایش داده می‌شود.</p>}
           <div className="overview-actions">
             <label className="practice-date-picker"><History size={15} /><input dir="ltr" type="date" value={date} max={tehranDate()} disabled={Boolean(timer)} onChange={(event) => { if (event.target.value) setDate(event.target.value) }} aria-label="روز تمرین" /></label>
             {!actual && <button type="button" disabled={Boolean(timer)} onClick={() => setMissedOpen(true)}><TriangleAlert size={15} />{snapshot.missedDays.length ? 'ویرایش علت تمرین‌نکردن' : 'ثبت علت تمرین‌نکردن'}</button>}
-            {isToday && <button type="button" disabled={busy || Boolean(timer) || !snapshot.plan} onClick={() => snapshot.plan && window.confirm('تمرین‌های امروز با برنامهٔ پیش‌فرض جایگزین شوند؟') && void perform(async () => { await restoreDefaultPlan(snapshot.plan!.id) }, 'برنامهٔ پیش‌فرض بازیابی شد.')}><RotateCcw size={15} />بازیابی پیش‌فرض</button>}
+            {isToday && <button type="button" disabled={busy || Boolean(timer) || !snapshot.plan} onClick={() => {
+              const currentSnapshot = getCurrentSnapshot()
+              if (!currentSnapshot) return setError('برای تغییر برنامه، ابتدا دفتر را بارگذاری کنید.')
+              const plan = currentSnapshot.plan
+              if (!plan) return setError('برنامه‌ای برای بازیابی پیدا نشد.')
+              if (currentSnapshot.timer || busy) return
+              if (window.confirm('تمرین‌های امروز با برنامهٔ پیش‌فرض جایگزین شوند؟')) {
+                void perform(() => restoreDefaultPlan(plan.id), 'برنامهٔ پیش‌فرض بازیابی شد.')
+              }
+            }}><RotateCcw size={15} />بازیابی پیش‌فرض</button>}
           </div>
           {snapshot.missedDays[0] && <p className="missed-status" role="status">{snapshot.missedDays[0].reason === 'planned_rest' ? 'استراحت برنامه‌ریزی‌شده' : `علت ثبت‌شده: ${reasonLabels[snapshot.missedDays[0].reason]}`}</p>}
         </section>
@@ -392,7 +470,7 @@ export function PracticeWorkspace({ userId, role, growth = false }: { userId: st
                 <button className="exercise-more" aria-label="ثبت دستی تمرین" onClick={() => setLogTarget(item)}><Clock3 size={17} /></button>
                 <button className="exercise-more reorder-button" aria-label="جابجایی به بالا" disabled={!isToday || Boolean(timer) || !index || busy} onClick={() => void moveItem(item, -1)}><ArrowUp size={16} /></button>
                 <button className="exercise-more reorder-button" aria-label="جابجایی به پایین" disabled={!isToday || Boolean(timer) || index === snapshot.items.length - 1 || busy} onClick={() => void moveItem(item, 1)}><ArrowDown size={16} /></button>
-                <button className="exercise-more remove-button" aria-label="حذف تمرین از برنامه" disabled={!isToday || Boolean(timer) || busy} onClick={() => window.confirm(`«${item.title}» از برنامهٔ امروز حذف شود؟`) && void perform(() => deletePlanItem(item.id))}><Trash2 size={16} /></button>
+                <button className="exercise-more remove-button" aria-label="حذف تمرین از برنامه" disabled={!isToday || Boolean(timer) || busy} onClick={() => window.confirm(`«${item.title}» از برنامهٔ امروز حذف شود؟`) && void removePlanItem(item)}><Trash2 size={16} /></button>
               </div>
             </li>
           })}</ol> : <p className="compact-empty">برای این روز برنامه‌ای ثبت نشده است.</p>}
@@ -426,7 +504,11 @@ export function PracticeWorkspace({ userId, role, growth = false }: { userId: st
 
   async function submitMissed(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    if (actual || timer) return setError('برای ثبت روز تمرین‌نکرده، ابتدا ثبت‌های تمرین را بررسی کنید.')
+    const currentSnapshot = getCurrentSnapshot()
+    if (!currentSnapshot) return setError('برای ثبت وضعیت روز، ابتدا دفتر را بارگذاری کنید.')
+    if (busy) return
+    const currentActual = currentSnapshot.sessions.reduce((total, session) => total + session.duration_seconds, 0)
+    if (currentActual || currentSnapshot.timer) return setError('برای ثبت روز تمرین‌نکرده، ابتدا ثبت‌های تمرین را بررسی کنید.')
     const form = new FormData(event.currentTarget)
     await perform(() => recordMissedDay({
       student_id: userId, practice_date: date, reason: String(form.get('reason')) as PracticeReason,

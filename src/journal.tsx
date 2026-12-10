@@ -61,7 +61,7 @@ function JournalNavigation({ pathname }: { pathname: string }) {
 }
 
 export function Journal({ profile, busy, error, onSignOut }: {
-  profile: Pick<Profile, 'display_name' | 'role'>
+  profile: Pick<Profile, 'id' | 'display_name' | 'role'>
   busy: boolean
   error: string | null
   onSignOut: () => void
