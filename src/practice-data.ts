@@ -13,6 +13,7 @@ export type PracticeSnapshot = {
   personalExercises: StudentExercise[]
   instructorExercises: InstructorExercise[]
   weeklyPlan: InstructorWeeklyPlan | null
+  weeklyFocus: string
   weeklyItems: InstructorWeeklyPlanItem[]
   missedDays: MissedPracticeDay[]
 }
@@ -39,15 +40,16 @@ export async function loadPractice(userId: string, role: 'student' | 'instructor
   const nextStart = tehranMidnight(tehranDate(new Date(tehranMidnight(date).getTime() + 86400000))).toISOString()
 
   if (role === 'student') {
-    const [planResult, sessionsResult, timerResult, exercisesResult, weeklyResult, missedResult] = await Promise.all([
+    const [planResult, sessionsResult, timerResult, exercisesResult, weeklyResult, missedResult, focusResult] = await Promise.all([
       client.from('daily_practice_plans').select('*').eq('student_id', userId).eq('practice_date', date).maybeSingle(),
       client.from('practice_sessions').select('*').eq('student_id', userId).gte('practiced_at', dayStart).lt('practiced_at', nextStart).order('practiced_at', { ascending: false }),
       client.from('practice_timers').select('*').eq('student_id', userId).maybeSingle(),
       client.from('student_exercises').select('*').eq('student_id', userId).order('created_at'),
       client.from('instructor_weekly_plans').select('*').eq('student_id', userId).eq('week_start', weekStart(date)).maybeSingle(),
       client.from('missed_practice_days').select('*').eq('student_id', userId).eq('practice_date', date).maybeSingle(),
+      client.from('instructor_weekly_plans').select('focus').eq('student_id', userId).lte('week_start', weekStart(date)).neq('focus', '').order('week_start', { ascending: false }).limit(1).maybeSingle(),
     ])
-    if (planResult.error || sessionsResult.error || timerResult.error || exercisesResult.error || weeklyResult.error || missedResult.error) throw new Error('بارگذاری تمرین‌ها انجام نشد. دوباره تلاش کنید.')
+    if (planResult.error || sessionsResult.error || timerResult.error || exercisesResult.error || weeklyResult.error || missedResult.error || focusResult.error) throw new Error('بارگذاری تمرین‌ها انجام نشد. دوباره تلاش کنید.')
     const [itemsResult, weeklyItemsResult] = await Promise.all([
       planResult.data
         ? client.from('daily_practice_items').select('*').eq('plan_id', planResult.data.id).eq('is_active', true).order('position')
@@ -64,7 +66,7 @@ export async function loadPractice(userId: string, role: 'student' | 'instructor
       timer: timerResult.data,
       personalExercises: exercisesResult.data ?? [],
       instructorExercises: [],
-      weeklyPlan: weeklyResult.data,
+      weeklyPlan: weeklyResult.data, weeklyFocus: focusResult.data?.focus ?? '',
       weeklyItems: weeklyItemsResult.data ?? [],
       missedDays: missedResult.data ? [missedResult.data] : [],
     }
@@ -78,13 +80,14 @@ export async function loadPractice(userId: string, role: 'student' | 'instructor
   const studentId = studentResult.data
   if (!studentId) return emptySnapshot()
 
-  const [planResult, sessionsResult, weeklyResult, missedResult] = await Promise.all([
+  const [planResult, sessionsResult, weeklyResult, missedResult, focusResult] = await Promise.all([
     client.from('daily_practice_plans').select('*').eq('student_id', studentId).eq('practice_date', date).maybeSingle(),
     client.from('practice_sessions').select('*').eq('student_id', studentId).gte('practiced_at', dayStart).lt('practiced_at', nextStart).order('practiced_at', { ascending: false }),
     client.from('instructor_weekly_plans').select('*').eq('student_id', studentId).eq('week_start', weekStart(date)).maybeSingle(),
     client.from('missed_practice_days').select('*').eq('student_id', studentId).eq('practice_date', date).maybeSingle(),
+    client.from('instructor_weekly_plans').select('focus').eq('student_id', studentId).lte('week_start', weekStart(date)).neq('focus', '').order('week_start', { ascending: false }).limit(1).maybeSingle(),
   ])
-  if (planResult.error || sessionsResult.error || weeklyResult.error || missedResult.error) throw new Error('بارگذاری دفتر هنرجو انجام نشد.')
+  if (planResult.error || sessionsResult.error || weeklyResult.error || missedResult.error || focusResult.error) throw new Error('بارگذاری دفتر هنرجو انجام نشد.')
   const [itemsResult, weeklyItemsResult] = await Promise.all([
     planResult.data ? client.from('daily_practice_items').select('*').eq('plan_id', planResult.data.id).eq('is_active', true).order('position') : Promise.resolve({ data: [], error: null }),
     weeklyResult.data ? client.from('instructor_weekly_plan_items').select('*').eq('plan_id', weeklyResult.data.id).order('position') : Promise.resolve({ data: [], error: null }),
@@ -93,13 +96,13 @@ export async function loadPractice(userId: string, role: 'student' | 'instructor
   return {
     plan: planResult.data, items: itemsResult.data ?? [], sessions: sessionsResult.data ?? [],
     timer: null, personalExercises: [],
-    instructorExercises: exercisesResult.data ?? [], weeklyPlan: weeklyResult.data,
+    instructorExercises: exercisesResult.data ?? [], weeklyPlan: weeklyResult.data, weeklyFocus: focusResult.data?.focus ?? '',
     weeklyItems: weeklyItemsResult.data ?? [], missedDays: missedResult.data ? [missedResult.data] : [],
   }
 }
 
 function emptySnapshot(): PracticeSnapshot {
-  return { plan: null, items: [], sessions: [], timer: null, personalExercises: [], instructorExercises: [], weeklyPlan: null, weeklyItems: [], missedDays: [] }
+  return { plan: null, items: [], sessions: [], timer: null, personalExercises: [], instructorExercises: [], weeklyPlan: null, weeklyFocus: '', weeklyItems: [], missedDays: [] }
 }
 
 export async function ensureDailyPlan(studentId: string, date: string, includeDefaults = true) {

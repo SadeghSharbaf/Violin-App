@@ -40,6 +40,7 @@ export type PracticeSession = {
   id: string
   student_id: string
   plan_item_id: string | null
+  mistake_id: string | null
   timer_id: string | null
   exercise_id: string | null
   title: string
@@ -53,6 +54,7 @@ export type PracticeSession = {
 
 export type PracticeTimer = {
   id: string
+  mistake_id: string | null
   student_id: string
   plan_item_id: string | null
   exercise_id: string | null
@@ -104,9 +106,49 @@ export type MissedPracticeDay = {
   created_at: string
 }
 
+
+export type LessonStatus = 'scheduled' | 'draft' | 'completed' | 'canceled'
+export type MistakeStatus = 'unresolved' | 'in_progress' | 'awaiting_review' | 'resolved'
+export type MistakeAction = 'started' | 'requested' | 'returned' | 'resolved' | 'reopened' | 'instruction'
+export type CriticismDraft = {
+  title: string; explanation: string; category: PracticeCategory; instruction: string
+  mistake_id: string; library_id: string; minutes: number
+}
+type TeachingPair = { student_id: string; instructor_id: string }
+export type WeeklyLesson = TeachingPair & {
+  id: string; session_week: string; lesson_date: string; status: LessonStatus; score: number | null
+  focus: string; notes: string; draft_criticisms: CriticismDraft[]
+  created_at: string; updated_at: string; finalized_at: string | null
+}
+export type Mistake = TeachingPair & {
+  id: string; title: string; description: string; category: PracticeCategory; instruction: string
+  status: MistakeStatus; first_observed: string; last_observed: string; resolved_at: string | null; created_at: string
+}
+export type LessonCriticism = TeachingPair & {
+  id: string; lesson_id: string; mistake_id: string; title: string; explanation: string
+  category: PracticeCategory; instruction: string; created_at: string
+}
+export type MistakeObservation = TeachingPair & {
+  id: string; mistake_id: string; lesson_id: string; created_at: string
+}
+export type MistakeEvent = TeachingPair & {
+  id: string; mistake_id: string; actor_id: string; event_type: MistakeAction | 'created' | 'observed'
+  note: string; lesson_id: string | null; created_at: string
+}
+export type CorrectiveExercise = TeachingPair & {
+  id: string; mistake_id: string; instructor_exercise_id: string | null; lesson_id: string | null; title: string
+  category: PracticeCategory; recommended_seconds: number; instructions: string; created_at: string
+}
+
 export type Database = {
   public: {
     Tables: {
+      weekly_lessons: Table<WeeklyLesson, never, never>
+      mistakes: Table<Mistake, never, never>
+      lesson_criticisms: Table<LessonCriticism, never, never>
+      mistake_observations: Table<MistakeObservation, never, never>
+      mistake_events: Table<MistakeEvent, never, never>
+      corrective_exercises: Table<CorrectiveExercise, never, never>
       authorized_profiles: {
         Row: Profile
         Insert: Pick<Profile, 'id' | 'display_name' | 'role'> &
@@ -126,6 +168,13 @@ export type Database = {
     }
     Views: Record<never, never>
     Functions: {
+      save_weekly_lesson: { Args: {
+        target: string | null; expected_version: string | null; week_key: string; lesson_day: string
+        next_state: LessonStatus; overall: number | null; priority: string; technical_notes: string; criticisms: CriticismDraft[]
+      }; Returns: string }
+      change_mistake: { Args: { target: string; action: MistakeAction; note_text: string; lesson_ref: string | null }; Returns: undefined }
+      save_corrective_exercise: { Args: { target: string; library_id: string | null; seconds: number; technical_note: string; new_title: string; new_category: PracticeCategory }; Returns: string }
+      add_corrective_practice: { Args: { target: string }; Returns: string }
       current_app_role: { Args: Record<never, never>; Returns: Role | null }
       active_student_id: { Args: Record<never, never>; Returns: string | null }
       restore_default_daily_plan: { Args: { target_plan_id: string }; Returns: undefined }

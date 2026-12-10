@@ -1,10 +1,11 @@
 import {
   ArrowDown, ArrowUp, Check, Clock3, Crosshair, Hand, History, Layers3, ListChecks, Music2, MoreHorizontal, Pause, Pencil, Play, Plus,
-  RotateCcw, Star, Target, Trash2, TriangleAlert,
+  RotateCcw, Target, Trash2, TriangleAlert,
 } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { FormEvent, ReactNode } from 'react'
 import { client } from './auth'
+import { TeachingSummary } from './feedback'
 import { LOCALE, TIME_ZONE } from './config'
 import type {
   DailyPracticeItem, InstructorExercise, PracticeCategory, PracticeReason, PracticeSession,
@@ -473,10 +474,9 @@ export function PracticeWorkspace({ userId, role, growth = false }: { userId: st
           {snapshot.weeklyItems.map((item) => <div className="recommendation-row" key={item.id}><div><strong>{item.title}</strong><span>{formatDuration(item.recommended_seconds)} · {categoryLabels[item.category]}</span>{item.instructions && <small>{item.instructions}</small>}</div><Button className="recommendation-add" disabled={!isToday || Boolean(timer) || busy} onClick={() => void copyRecommendation(item)}><Plus size={16} />افزودن</Button></div>)}
         </Card>}
         <div className="secondary-grid">
-          <section className="journal-section secondary-focus"><CrosshairIcon /><div><h2>تمرکز این هفته</h2><p>{snapshot.weeklyPlan?.focus || 'مدرس هنوز اولویت تمرین این هفته را مشخص نکرده است.'}</p></div></section>
-          <section className="journal-section secondary-mistakes"><TriangleAlert size={22} /><div><h2>اشتباه‌های فعال</h2><p>هنوز اشتباهی برای پیگیری ثبت نشده است.</p></div></section>
+          <section className="journal-section secondary-focus"><CrosshairIcon /><div><h2>تمرکز این هفته</h2><p>{snapshot.weeklyFocus || 'مدرس هنوز اولویت تمرین این هفته را مشخص نکرده است.'}</p></div></section>
+          <TeachingSummary role={role} />
           <section className="journal-section secondary-goals"><Target size={22} /><div><h2>هدف‌های ماهانه</h2><p>هنوز هدفی برای این ماه تعیین نشده است.</p></div></section>
-          <section className="journal-section secondary-evaluation"><Star size={22} /><div><h2>آخرین ارزیابی مدرس</h2><p>هنوز ارزیابی‌ای از مدرس ثبت نشده است.</p></div></section>
         </div>
         <PracticeDialogs
           userId={userId} date={date} editor={editor} logTarget={logTarget} missedOpen={missedOpen}
@@ -487,7 +487,10 @@ export function PracticeWorkspace({ userId, role, growth = false }: { userId: st
           onExerciseListRefresh={() => { setExerciseOpen(false); refresh() }}
         />
       </>
-    ) : <InstructorWorkspace userId={userId} date={date} onDateChange={setDate} snapshot={snapshot} onReload={refresh} onError={setError} onNotice={setNotice} />}
+    ) : <>
+      <TeachingSummary role={role} />
+      <InstructorWorkspace userId={userId} date={date} onDateChange={setDate} snapshot={snapshot} onReload={refresh} onError={setError} onNotice={setNotice} />
+    </>}
   </div>
 
   async function submitMissed(event: FormEvent<HTMLFormElement>) {
@@ -787,7 +790,7 @@ function InstructorWorkspace({ userId, date, onDateChange, snapshot, onReload, o
       <p>{formatDuration(planned)} برنامه‌ریزی‌شده · {snapshot.items.length} تمرین · {new Intl.NumberFormat('fa-IR').format(adherence)}٪ پایبندی</p>
     </Card>
     <div className="category-summary instructor-category-summary">{categoryOrder.map((category) => <div key={category}><span>{categoryLabels[category]}</span><strong>{formatDuration(categoryTotals.get(category) ?? 0)}</strong></div>)}</div>
-    <Card className="instructor-focus"><div><p className="eyebrow">اولویت این هفته</p><Textarea value={focus} onChange={(event) => setFocus(event.target.value)} maxLength={1000} rows={2} placeholder="یک نکتهٔ فنی برای تمرین هنرجو…" /></div><Button disabled={focusBusy} onClick={() => void saveFocus()}>{focusBusy ? 'در حال ذخیره…' : 'ذخیرهٔ تمرکز'}</Button></Card>
+    <Card className="instructor-focus"><div><p className="eyebrow">اولویت این هفته</p>{snapshot.weeklyFocus && <p className="feedback-meta">اولویت منتشرشده · {snapshot.weeklyFocus}</p>}<Textarea value={focus} onChange={(event) => setFocus(event.target.value)} maxLength={1000} rows={2} placeholder="یک نکتهٔ فنی برای تمرین هنرجو…" /></div><Button disabled={focusBusy} onClick={() => void saveFocus()}>{focusBusy ? 'در حال ذخیره…' : 'ذخیرهٔ تمرکز'}</Button></Card>
     <section className="practice-section-heading instructor-heading"><div><h2>تمرین‌های پیشنهادشده</h2><p>برنامهٔ هنرجو مستقل و بدون تغییر باقی می‌ماند.</p></div><Button className="quiet-add" disabled={recommendationBusy} onClick={() => setRecommendationOpen(true)}><Plus size={18} />پیشنهاد تمرین</Button></section>
     {!snapshot.weeklyItems.length && <p className="compact-empty">برای این هفته پیشنهادی ثبت نشده است.</p>}
     {snapshot.weeklyItems.map((item) => <article className="recommendation-row" key={item.id}><div><strong>{item.title}</strong><span>{formatDuration(item.recommended_seconds)} · {categoryLabels[item.category]}</span>{item.instructions && <small>{item.instructions}</small>}</div></article>)}

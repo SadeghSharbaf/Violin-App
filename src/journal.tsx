@@ -2,19 +2,19 @@ import { BookOpen, CalendarDays, ChartNoAxesCombined, House } from 'lucide-react
 import { useLayoutEffect, useRef } from 'react'
 import type { CSSProperties } from 'react'
 import { Link, Navigate, Route, Routes, useLocation } from 'react-router-dom'
-import musicStand from './assets/music-stand.jpg'
+import { Lessons, MistakeBank } from './feedback'
 import { PracticeWorkspace } from './practice'
 import { APP_SUBTITLE, LOCALE, TIME_ZONE } from './config'
 import type { Profile, Role } from './database'
-import { AccountMenu, BrandMark, Card, Ornament, Wordmark } from './ui'
+import { AccountMenu, BrandMark, Ornament, Wordmark } from './ui'
 
 const roleLabels = { student: 'هنرجو', instructor: 'مدرس' }
 
 const destinations = [
   { path: '/', label: 'خانه', icon: House },
-  { path: '/growth', label: 'روند رشد', icon: ChartNoAxesCombined, empty: 'هنوز گزارشی از روند رشد ثبت نشده است.' },
-  { path: '/lessons', label: 'کلاس‌ها', icon: CalendarDays, empty: 'هنوز کلاسی در دفتر ثبت نشده است.' },
-  { path: '/journal', label: 'دفتر رشد', icon: BookOpen, empty: 'دفتر رشد هنوز یادداشتی ندارد.' },
+  { path: '/growth', label: 'روند رشد', icon: ChartNoAxesCombined },
+  { path: '/lessons', label: 'کلاس‌ها', icon: CalendarDays },
+  { path: '/journal', label: 'دفتر رشد', icon: BookOpen },
 ] as const
 
 function JournalHome({ role, userId, name }: { role: Role; userId: string; name: string }) {
@@ -26,24 +26,6 @@ function JournalHome({ role, userId, name }: { role: Role; userId: string; name:
     </div>
     <PracticeWorkspace userId={userId} role={role} />
   </>
-}
-
-type DestinationPage = Extract<(typeof destinations)[number], { empty: string }>
-
-function EmptyPage({ destination, userId, role }: { destination: DestinationPage; userId: string; role: Role }) {
-  if (destination.path === '/growth') return <PracticeWorkspace userId={userId} role={role} growth />
-  return (
-    <>
-      <div className="page-intro">
-        <h1>{destination.label}</h1>
-        <Ornament />
-      </div>
-      <Card className="empty-page">
-        <img src={musicStand} alt="" width={320} height={320} decoding="async" />
-        <p>{destination.empty}</p>
-      </Card>
-    </>
-  )
 }
 
 function JournalNavigation({ pathname }: { pathname: string }) {
@@ -101,9 +83,9 @@ export function Journal({ profile, busy, error, onSignOut }: {
         <div className="journal-page" key={pathname}>
           <Routes>
             <Route index element={<JournalHome role={profile.role} userId={profile.id} name={profile.display_name} />} />
-            {destinations.map((destination) => 'empty' in destination && (
-              <Route key={destination.path} path={destination.path} element={<EmptyPage destination={destination} userId={profile.id} role={profile.role} />} />
-            ))}
+            <Route path="/growth" element={<PracticeWorkspace userId={profile.id} role={profile.role} growth />} />
+            <Route path="/lessons" element={<Lessons role={profile.role} />} />
+            <Route path="/journal" element={<MistakeBank role={profile.role} userId={profile.id} />} />
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>
         </div>

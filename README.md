@@ -1,4 +1,4 @@
-# Crescendo · Phase 02
+# Crescendo · Phase 03
 
 Crescendo is a private Persian violin practice journal for Sadegh and instructor Mahdi Azizi. The React frontend builds to static files. Supabase provides authentication, PostgreSQL, and database authorization.
 
@@ -46,8 +46,29 @@ The default 40-minute plan is created when the student first opens today's pract
 
 Daily adherence is calculated per planned item and capped at that item's duration. Extra time in one exercise cannot compensate for another exercise that was skipped. Unplanned sessions count toward actual practice time but not planned adherence. A day with practice cannot also be marked missed; the database clears a missed-day marker when a practice session is recorded for that day. Planned rest is shown separately from other missed reasons and unrecorded days.
 
-## Authorization for future modules
+## Phase 03 · Lessons and the Mistake Bank
 
-The profile table reserves one slot per role. Administrators manage the UUID, role, and active status. An active user can read their own profile, and the invoker-rights `public.current_app_role()` function returns their role under that same policy. Deactivating a row removes access at the database on the next request.
+- **کلاس‌ها** records scheduled, draft, completed, and canceled lessons. The Sunday date is the unique weekly slot. Save a rescheduled date in the same slot instead of creating a second lesson. Dates use Tehran boundaries and display in the Persian calendar.
+- The instructor saves incomplete drafts privately and publishes immutable evaluations with an explicitly chosen score from 0 to 10 in half-point steps, at least one structured criticism, and a weekly practice priority. Finalization writes the evaluation, observations, and any corrective recommendations in one transaction. Focus is published to the existing weekly plan for the Monday after the slot, and the dashboard displays the latest applicable focus.
+- **دفتر رشد** opens the Mistake Bank. An instructor can associate an existing library exercise or create a new library exercise from a mistake. The student can add a recommendation to today's plan, change the planned duration, and log it manually from its exercise row or with the existing timer. Recorded practice keeps its mistake link when exercises or plans are edited or archived.
+- The student may start work on an unresolved mistake and request review once it is in progress. The instructor can return it to practice, add instructions, confirm resolution, or reopen a resolved mistake. Direct confirmation before a review request requires a related completed lesson. Transition events preserve previous resolutions.
+- Recurrence follows completed weekly slots in chronological order. Each mistake counts once per completed lesson. A completed lesson without that mistake resets the current streak. Drafts, scheduled lessons, and cancellations are skipped. Absence and practice time do not resolve mistakes.
 
-For future RLS policies, combine `(select public.current_app_role())` with ownership checks against `(select auth.uid())`. Give the student ownership of their practice records and the instructor read access. Give the instructor ownership and write access for evaluations and criticism, with student read access limited to evaluations about them. Reserve confirmed mistake resolution for the instructor, with separate enforcement for that transition if the student can edit other fields. These policies belong in the future feature migrations.
+### Apply the migration manually
+
+In the Supabase project dashboard, open **SQL Editor → New query**. Ensure `202612060001_authorized_profiles.sql` and `202612090002_daily_practice.sql` have already succeeded in that project. Copy the full contents of `supabase/migrations/202612110003_teaching_feedback.sql` into the query and run it once. Keep the existing active student and instructor profiles. After verifying the migration and permission checks in a disposable project, apply it to the target project before deploying the matching frontend. Use the existing GitHub Pages workflow above.
+
+### Permission boundaries
+
+Active instructors can manage lesson drafts, publish evaluations, assign correction work, and control resolution. Active students can read their scheduled, canceled and completed lessons, finalized criticisms, and mistake history. They can write their own Phase 02 practice records and invoke only the allowed student mistake transitions. Drafts are instructor-only. Finalized evaluations and mistake events have no client update or delete grants. Instructor access to student practice logs is read-only. Anonymous, inactive, and unprovisioned accounts cannot read teaching records or execute teaching changes successfully.
+
+### Manual verification checklist
+
+1. As instructor, schedule a Sunday lesson, move its actual date to another day, and check that a second lesson in the same Sunday slot is rejected.
+2. Save an incomplete draft. Confirm the student cannot read it. Try finalizing without an explicit score, without a criticism, or with an unrelated reference. Confirm no evaluation, observation, or focus update was partially saved.
+3. Finalize scores of 6.5 and 0 in separate lessons. Check the student sees both exact values and criticism details, and neither role can overwrite a finalized evaluation. A canceled lesson has no score.
+4. Select the same mistake across three completed lessons, with a canceled lesson between them. Add two criticisms about the mistake in one completed lesson and confirm it counts only once. Finalize a lesson without the mistake and confirm current streak resets while longest streak remains.
+5. Associate corrective exercises from the library and from a new library definition. Add one to today's plan, adjust duration, recover and complete its timer after reload, and add an item-linked manual log. Confirm linked practice totals remain after editing or archiving the plan item. Verify the default 40-minute plan still works.
+6. As student, start corrective work and request review. As instructor, return one request and confirm another. Confirm the mistake leaves the active dashboard when resolved. Reopen after recurrence and confirm the timeline retains the earlier resolution.
+7. With student, instructor, anonymous, inactive, and unprovisioned sessions, verify grants and RLS directly through the Data API. Check denied draft reads, student score/resolution/ownership writes, and instructor practice log mutations.
+8. Verify Persian dates, desktop and narrow mobile RTL layouts, modal keyboard focus, the current weekly priority on home, and direct hash links to classes and the Mistake Bank.
