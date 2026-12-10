@@ -113,17 +113,6 @@
     pointer-events: none;
   }
 
-  .entrance-art img {
-    position: absolute;
-    top: 50%;
-    left: 50%;
-    inline-size: clamp(14.5rem, 70vw, 23rem);
-    max-inline-size: none;
-    block-size: auto;
-    transform: translate(-50%, -50%) rotate(28deg);
-    mix-blend-mode: multiply;
-    mask-image: radial-gradient(ellipse 66% 64% at 50% 50%, #000 46%, #000d 64%, transparent 92%);
-  }
 
   .entrance-content {
     grid-area: form;
@@ -554,11 +543,6 @@
   .entrance-brand .wordmark { font-size: clamp(4.4rem, 8vw, 6.5rem); }
   .entrance-content { padding-block-end: 2.5rem; }
   .entrance-art { block-size: auto; min-block-size: 100%; border-inline-start: 1px solid #96745642; }
-  .entrance-art img {
-    inline-size: min(88%, 26rem);
-    transform: translate(-50%, -50%) rotate(9deg);
-    mask-image: radial-gradient(ellipse 65% 64% at 50% 50%, #000 48%, #000d 62%, transparent 94%);
-  }
   .shell-width { padding-inline: 1.75rem; }
   .page-intro { padding-block-start: 1.8rem; }
 }
@@ -672,7 +656,6 @@
   .timer-title > div { display: grid; min-inline-size: 0; }
   .timer-title strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .timer-title small { color: #efd8b9b8; font-size: 0.73rem; }
-  .timer-pulse { inline-size: 0.55rem; block-size: 0.55rem; border-radius: 50%; background: #e4a344; box-shadow: 0 0 0 0.25rem #e4a34429; animation: timer-pulse 1.7s ease-out infinite; }
   .timer-time { color: #fff1d2; font: 600 clamp(1.4rem, 7vw, 2rem) / 1 var(--font-wordmark); direction: ltr; font-variant-numeric: tabular-nums; }
   .timer-controls { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
   .timer-action { flex: 1; min-block-size: 2.55rem; border: 1px solid #f5dfc13b; background: #fff8e913; color: #fff8eb; box-shadow: none; }
@@ -703,7 +686,6 @@
     border-block-start: 1px solid #b9a18450;
   }
 
-  .exercise-number { color: #a76b37; font: italic 600 1.05rem / 1.5 var(--font-wordmark); text-align: center; direction: ltr; }
   .exercise-details { min-inline-size: 0; }
   .exercise-title { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.1rem 0.45rem; }
   .exercise-title h3 { font-weight: 700; line-height: 1.4; overflow-wrap: anywhere; }
@@ -740,7 +722,6 @@
   .recommendation-row small { margin-block-start: 0.2rem; }
   .recommendation-add { min-block-size: 2.4rem; flex: none; padding-inline: 0.65rem; border-color: #a97a4e7a; background: #d8ad7530; color: #62462e; box-shadow: none; font-size: 0.77rem; }
 
-  .practice-backdrop { position: fixed; z-index: 30; inset: 0; display: flex; align-items: end; justify-content: center; padding: 0.65rem; background: #21171073; backdrop-filter: blur(3px); }
   .practice-dialog { inline-size: min(100%, 30rem); max-block-size: min(88svh, 42rem); overflow: auto; padding: 1rem; border: 1px solid #e6d3ba; border-radius: 1.15rem; background: #f9f2e7 url('./assets/paper-grain.jpg') repeat; box-shadow: 0 1rem 3rem #180e0c52; animation: sheet-enter 200ms var(--ease-press) both; }
   .practice-dialog-heading { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; margin-block-end: 0.75rem; }
   .practice-dialog-heading h2 { font-size: 1.15rem; font-weight: 750; }
@@ -795,7 +776,6 @@
   .instructor-observed > strong { flex: none; }
 }
 
-@keyframes timer-pulse { 70%, 100% { box-shadow: 0 0 0 0.5rem #e4a34400; } }
 @keyframes sheet-enter { from { opacity: 0.6; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
 
 @media (min-width: 36rem) {
@@ -816,7 +796,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .timer-pulse, .practice-dialog, .practice-module { animation: none; }
+  .practice-dialog, .practice-module { animation: none; }
 }
 
 @layer components {
@@ -853,7 +833,6 @@
   .secondary-focus { border-inline-start: 3px solid #b47335; background: #f0dfc8; }
   .secondary-mistakes { border-style: dashed; background: #f7efe3; }
   .secondary-goals { border-color: #d3b58e; background: linear-gradient(120deg, #eee0cc, #faf5ec); }
-  .secondary-evaluation { border: 0 !important; border-block-start: 1px solid #b9a18480 !important; border-radius: 0 !important; background: transparent !important; box-shadow: none !important; }
   .secondary-focus .section-icon { color: #804522; }
   .secondary-mistakes > svg { color: #8c4c37; }
   .secondary-goals > svg { color: #a56a32; }

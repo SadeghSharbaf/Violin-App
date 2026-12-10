@@ -1,6 +1,7 @@
 import * as Menu from '@radix-ui/react-dropdown-menu'
-import { LogOut, UserRound } from 'lucide-react'
-import type { ButtonHTMLAttributes, InputHTMLAttributes } from 'react'
+import { LogOut, Minus, Plus, UserRound, X } from 'lucide-react'
+import { useId, useLayoutEffect, useRef } from 'react'
+import type { ComponentProps, CSSProperties, ReactNode } from 'react'
 import { APP_NAME } from './config'
 
 export function Wordmark() {
@@ -27,12 +28,99 @@ export function Ornament() {
   )
 }
 
-export function Button({ className = '', ...props }: ButtonHTMLAttributes<HTMLButtonElement>) {
-  return <button type="button" className={`button ${className}`} {...props} />
+export function Button({ className = '', ...props }: ComponentProps<'button'>) {
+  return <button type="button" data-slot="button" className={`button ${className}`} {...props} />
 }
 
-export function Input({ className = '', ...props }: InputHTMLAttributes<HTMLInputElement>) {
-  return <input className={`input ${className}`} {...props} />
+export function Input(props: ComponentProps<'input'>) {
+  return <input data-slot="input" {...props} />
+}
+
+export function Textarea(props: ComponentProps<'textarea'>) {
+  return <textarea data-slot="textarea" {...props} />
+}
+
+export function Select(props: ComponentProps<'select'>) {
+  return <select data-slot="select" {...props} />
+}
+
+export function DurationInput({ value, max, label }: { value: number; max: number; label: string }) {
+  const input = useRef<HTMLInputElement>(null)
+  const id = useId()
+  return <div className="practice-field">
+    <label htmlFor={id}>{label}</label>
+    <div className="duration-control">
+      <Button className="icon-button" aria-label="افزایش مدت" onClick={() => input.current?.stepUp()}><Plus size={18} /></Button>
+      <Input id={id} ref={input} name="duration" type="number" min={1} max={max} defaultValue={value} inputMode="numeric" required />
+      <Button className="icon-button" aria-label="کاهش مدت" onClick={() => input.current?.stepDown()}><Minus size={18} /></Button>
+    </div>
+  </div>
+}
+
+export function Card({ className = '', ...props }: ComponentProps<'section'>) {
+  return <section data-slot="card" className={`surface ${className}`} {...props} />
+}
+
+export function Badge(props: ComponentProps<'span'>) {
+  return <span data-slot="badge" {...props} />
+}
+
+export function Progress({ value, label }: { value: number; label: string }) {
+  return (
+    <span data-slot="progress" className="progress-track" role="progressbar"
+      aria-label={label} aria-valuemin={0} aria-valuemax={100} aria-valuenow={value}>
+      <span data-slot="progress-indicator" style={{ width: `${value}%` }} />
+    </span>
+  )
+}
+
+export function ProgressRing({ value, children, className = '' }: {
+  value: number; children: ReactNode; className?: string
+}) {
+  const style: CSSProperties & { '--ring-progress': number } = { '--ring-progress': value }
+  return <div className={`progress-ring ${className}`} style={style}>
+    <svg viewBox="0 0 100 100" aria-hidden="true">
+      <circle className="ring-track" cx="50" cy="50" r="44" />
+      <circle className="ring-value" cx="50" cy="50" r="44" pathLength="100" />
+    </svg>
+    <div className="ring-content">{children}</div>
+  </div>
+}
+
+export function Dialog({ title, open, onClose, children }: {
+  title: string; open: boolean; onClose: () => void; children: ReactNode
+}) {
+  const dialog = useRef<HTMLDialogElement>(null)
+  const titleId = useId()
+
+  useLayoutEffect(() => {
+    const element = dialog.current
+    if (!open || !element) return
+    const trigger = document.activeElement
+    element.showModal()
+    return () => {
+      element.close()
+      if (trigger instanceof HTMLElement && trigger.isConnected) trigger.focus({ preventScroll: true })
+    }
+  }, [open])
+
+  return (
+    <dialog ref={dialog} data-slot="dialog-content" className="practice-dialog" dir="rtl" aria-labelledby={titleId}
+      onCancel={(event) => { event.preventDefault(); onClose() }}
+      onClick={(event) => {
+        if (event.target !== event.currentTarget) return
+        const { left, right, top, bottom } = event.currentTarget.getBoundingClientRect()
+        if (event.clientX < left || event.clientX > right || event.clientY < top || event.clientY > bottom) onClose()
+      }}>
+      {open && <div className="dialog-body">
+        <header className="practice-dialog-heading" data-slot="dialog-header">
+          <h2 id={titleId} data-slot="dialog-title">{title}</h2>
+          <Button className="icon-button" aria-label="بستن" onClick={onClose}><X size={20} /></Button>
+        </header>
+        {children}
+      </div>}
+    </dialog>
+  )
 }
 
 export function AccountMenu({ name, role, busy, onSignOut }: {

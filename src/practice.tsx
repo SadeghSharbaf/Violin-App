@@ -1,6 +1,6 @@
 import {
-  ArrowDown, ArrowUp, Check, Clock3, Crosshair, History, MoreHorizontal, Pause, Pencil, Play, Plus,
-  RotateCcw, Star, Target, Trash2, TriangleAlert, X,
+  ArrowDown, ArrowUp, Check, Clock3, Crosshair, Hand, History, Layers3, ListChecks, Music2, MoreHorizontal, Pause, Pencil, Play, Plus,
+  RotateCcw, Star, Target, Trash2, TriangleAlert,
 } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { FormEvent, ReactNode } from 'react'
@@ -17,9 +17,10 @@ import {
   saveWeeklyItem, saveWeeklyPlan, startTimer, tehranDate, updateTimer,
 } from './practice-data'
 import type { PracticeSnapshot } from './practice-data'
-import { Button } from './ui'
+import { Badge, Button, Card, Dialog, DurationInput, Input, Progress, ProgressRing, Select, Textarea } from './ui'
 
 const categoryOrder: PracticeCategory[] = ['bowing', 'touch', 'without_bow', 'general']
+const exerciseIcons = { bowing: Pencil, touch: Hand, without_bow: Hand, general: Music2 }
 const reasonOrder: PracticeReason[] = ['time', 'fatigue', 'busy', 'motivation', 'planned_rest', 'illness', 'other']
 const dateLabel = new Intl.DateTimeFormat(LOCALE, { dateStyle: 'full', timeZone: TIME_ZONE })
 
@@ -31,29 +32,6 @@ function getWeekStart(date: string) {
 
 function sessionDate(value: string) {
   return new Intl.DateTimeFormat(LOCALE, { dateStyle: 'medium', timeStyle: 'short', timeZone: TIME_ZONE }).format(new Date(value))
-}
-
-function ToggleDialog({ title, open, onClose, children }: {
-  title: string; open: boolean; onClose: () => void; children: ReactNode
-}) {
-  useEffect(() => {
-    if (!open) return
-    const handle = (event: KeyboardEvent) => { if (event.key === 'Escape') onClose() }
-    window.addEventListener('keydown', handle)
-    return () => window.removeEventListener('keydown', handle)
-  }, [open, onClose])
-  if (!open) return null
-  return (
-    <div className="practice-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose() }}>
-      <section className="practice-dialog" role="dialog" aria-modal="true" aria-label={title} dir="rtl">
-        <div className="practice-dialog-heading">
-          <h2>{title}</h2>
-          <button type="button" className="icon-button" aria-label="بستن" onClick={onClose}><X size={20} /></button>
-        </div>
-        {children}
-      </section>
-    </div>
-  )
 }
 
 type EditorSeed = {
@@ -402,24 +380,33 @@ export function PracticeWorkspace({ userId, role, growth = false }: { userId: st
     />
   </div>
 
-  return <div className="practice-module">
+  return <div className={role === 'student' ? 'practice-module student-dashboard' : 'practice-module'}>
     <PracticeStatus error={error} notice={notice} />
     {role === 'student' ? (
       <>
-        <section className="practice-overview" dir="rtl">
+        <Card className={timer ? 'practice-overview is-timing' : 'practice-overview'} dir="rtl">
           <div className="overview-copy">
-            <p className="eyebrow"><Clock3 size={15} />{modeTitle}</p>
-            <h2>{formatDuration(planned)} برنامهٔ {isToday ? 'امروز' : 'این روز'}</h2>
-            <p>{dateLabel.format(new Date(`${date}T12:00:00+03:30`))}</p>
+            <h2><ListChecks size={23} aria-hidden="true" />{modeTitle}</h2>
+            <p>{dateLabel.format(new Date(date + 'T12:00:00+03:30'))}</p>
           </div>
           <div className="overview-stats">
-            <div><strong>{formatDuration(actual)}</strong><span>تمرین انجام‌شده</span></div>
-            <div><strong>{new Intl.NumberFormat('fa-IR').format(adherence)}٪</strong><span>پایبندی برنامه</span></div>
-            <div><strong>{new Intl.NumberFormat('fa-IR').format(snapshot.items.length)}</strong><span>تمرین برنامه‌ریزی‌شده</span></div>
+            <div><Clock3 size={17} aria-hidden="true" /><strong>{formatDuration(planned)}</strong><span>زمان برنامه</span></div>
+            <div><Check size={17} aria-hidden="true" /><strong>{formatDuration(actual)}</strong><span>انجام‌شده</span></div>
+            <div><Layers3 size={17} aria-hidden="true" /><strong>{new Intl.NumberFormat(LOCALE).format(snapshot.items.length)}</strong><span>تعداد تمرین</span></div>
           </div>
+          <ProgressRing value={adherence} className="overview-ring">
+            <strong>{new Intl.NumberFormat(LOCALE).format(adherence)}٪</strong><span>پایبندی برنامه</span>
+          </ProgressRing>
           {timer ? <div className="timer-panel" role="timer" aria-live="off">
-            <div className="timer-title"><span className="timer-pulse" /><div><strong>{timer.title}</strong><small>{elapsed > timer.planned_seconds ? `برنامه ${formatDuration(timer.planned_seconds)} · ${formatDuration(elapsed - timer.planned_seconds)} اضافه` : `برنامه ${formatDuration(timer.planned_seconds)} · مانده ${formatDuration(Math.max(timer.planned_seconds - elapsed, 0))}`}</small></div></div>
-            <strong className="timer-time">{formatClock(elapsed)}</strong>
+            <div className="timer-title">
+              <strong>{timer.title}</strong><Badge>{categoryLabels[timer.category]}</Badge>
+            </div>
+            <ProgressRing value={timer.planned_seconds ? Math.min(100, elapsed / timer.planned_seconds * 100) : 0} className="timer-ring">
+              <strong className="timer-time">{formatClock(elapsed)}</strong>
+              <small>{elapsed > timer.planned_seconds
+                ? formatDuration(elapsed - timer.planned_seconds) + ' اضافه'
+                : formatDuration(Math.max(timer.planned_seconds - elapsed, 0)) + ' مانده'}</small>
+            </ProgressRing>
             <div className="timer-controls">
               <Button className="timer-action" disabled={busy} onClick={() => void timerAction(timer.is_running ? 'pause' : 'resume')}>
                 {timer.is_running ? <Pause size={17} /> : <Play size={17} />}{timer.is_running ? 'مکث' : 'ادامه'}
@@ -434,7 +421,7 @@ export function PracticeWorkspace({ userId, role, growth = false }: { userId: st
             <Play size={18} fill="currentColor" />شروع تمرین امروز
           </Button> : <p className="past-day-note">سوابق این روز فقط برای مرور نمایش داده می‌شود.</p>}
           <div className="overview-actions">
-            <label className="practice-date-picker"><History size={15} /><input dir="ltr" type="date" value={date} max={tehranDate()} disabled={Boolean(timer)} onChange={(event) => { if (event.target.value) setDate(event.target.value) }} aria-label="روز تمرین" /></label>
+            <label className="practice-date-picker"><History size={15} /><Input dir="ltr" type="date" value={date} max={tehranDate()} disabled={Boolean(timer)} onChange={(event) => { if (event.target.value) setDate(event.target.value) }} aria-label="روز تمرین" /></label>
             {!actual && <button type="button" disabled={Boolean(timer)} onClick={() => setMissedOpen(true)}><TriangleAlert size={15} />{snapshot.missedDays.length ? 'ویرایش علت تمرین‌نکردن' : 'ثبت علت تمرین‌نکردن'}</button>}
             {isToday && <button type="button" disabled={busy || Boolean(timer) || !snapshot.plan} onClick={() => {
               const currentSnapshot = getCurrentSnapshot()
@@ -448,21 +435,22 @@ export function PracticeWorkspace({ userId, role, growth = false }: { userId: st
             }}><RotateCcw size={15} />بازیابی پیش‌فرض</button>}
           </div>
           {snapshot.missedDays[0] && <p className="missed-status" role="status">{snapshot.missedDays[0].reason === 'planned_rest' ? 'استراحت برنامه‌ریزی‌شده' : `علت ثبت‌شده: ${reasonLabels[snapshot.missedDays[0].reason]}`}</p>}
-        </section>
-        <section className="daily-plan">
+        </Card>
+        <Card className="daily-plan">
           <div className="practice-section-heading">
-            <div><h2>برنامهٔ روزانهٔ تمرین</h2><p>{new Intl.NumberFormat('fa-IR').format(snapshot.items.length)} تمرین · {formatDuration(planned)}</p></div>
+            <div><h2><ListChecks size={20} aria-hidden="true" />برنامهٔ روزانهٔ تمرین</h2><p>{new Intl.NumberFormat('fa-IR').format(snapshot.items.length)} تمرین · {formatDuration(planned)}</p></div>
             <Button className="quiet-add" disabled={!isToday || Boolean(timer) || busy} onClick={() => setEditor({ title: '', category: 'general', duration: 10, description: '' })}><Plus size={19} />افزودن</Button>
           </div>
           {snapshot.items.length ? <ol className="exercise-list">{snapshot.items.map((item, index) => {
             const completed = itemSeconds.get(item.id) ?? 0
             const percent = item.planned_seconds ? Math.min(100, Math.floor(completed / item.planned_seconds * 100)) : 0
+            const ExerciseIcon = completed >= item.planned_seconds ? Check : exerciseIcons[item.category]
             return <li className={`exercise-row${completed >= item.planned_seconds ? ' is-complete' : ''}`} key={item.id}>
-              <span className="exercise-number">{new Intl.NumberFormat('fa-IR', { minimumIntegerDigits: 2 }).format(index + 1)}</span>
+              <span className="exercise-emblem" aria-hidden="true"><ExerciseIcon size={22} strokeWidth={1.7} /></span>
               <div className="exercise-details">
-                <div className="exercise-title"><h3>{item.title}</h3><span>{categoryLabels[item.category]}</span></div>
+                <div className="exercise-title"><h3>{item.title}</h3><Badge>{categoryLabels[item.category]}</Badge></div>
                 {item.description && <p>{item.description}</p>}
-                <div className="exercise-progress"><span className="progress-track" role="progressbar" aria-label={`پیشرفت ${item.title}`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent}><span style={{ width: `${percent}%` }} /></span><small>{formatDuration(completed)} از {formatDuration(item.planned_seconds)}</small><span className="completion-label">{completed >= item.planned_seconds ? 'تکمیل‌شده' : completed ? 'در حال تکمیل' : 'شروع‌نشده'}</span></div>
+                <div className="exercise-progress"><Progress value={percent} label={`پیشرفت ${item.title}`} /><small>{formatDuration(completed)} از {formatDuration(item.planned_seconds)}</small><span className="completion-label">{completed >= item.planned_seconds ? 'تکمیل‌شده' : completed ? 'در حال تکمیل' : 'شروع‌نشده'}</span></div>
               </div>
               <div className="exercise-tools">
                 <button className="round-play" aria-label={`شروع ${item.title}`} disabled={!isToday || busy || Boolean(timer)} onClick={() => void beginTimer(item)}><Play size={16} fill="currentColor" /></button>
@@ -479,11 +467,11 @@ export function PracticeWorkspace({ userId, role, growth = false }: { userId: st
             <Button className="outline-action" onClick={() => setManualOpen(true)}><Clock3 size={17} />ثبت تمرین خارج از برنامه</Button>
             <Button className="outline-action" onClick={() => setExerciseOpen(true)}><MoreHorizontal size={18} />تمرین‌های شخصی من</Button>
           </div>
-        </section>
-        {snapshot.weeklyItems.length > 0 && <section className="recommendation-section">
+        </Card>
+        {snapshot.weeklyItems.length > 0 && <Card className="recommendation-section">
           <div className="practice-section-heading"><div><p className="eyebrow">پیشنهاد مدرس</p><h2>تمرین‌های پیشنهادی</h2></div></div>
           {snapshot.weeklyItems.map((item) => <div className="recommendation-row" key={item.id}><div><strong>{item.title}</strong><span>{formatDuration(item.recommended_seconds)} · {categoryLabels[item.category]}</span>{item.instructions && <small>{item.instructions}</small>}</div><Button className="recommendation-add" disabled={!isToday || Boolean(timer) || busy} onClick={() => void copyRecommendation(item)}><Plus size={16} />افزودن</Button></div>)}
-        </section>}
+        </Card>}
         <div className="secondary-grid">
           <section className="journal-section secondary-focus"><CrosshairIcon /><div><h2>تمرکز این هفته</h2><p>{snapshot.weeklyPlan?.focus || 'مدرس هنوز اولویت تمرین این هفته را مشخص نکرده است.'}</p></div></section>
           <section className="journal-section secondary-mistakes"><TriangleAlert size={22} /><div><h2>اشتباه‌های فعال</h2><p>هنوز اشتباهی برای پیگیری ثبت نشده است.</p></div></section>
@@ -534,7 +522,7 @@ function Field({ label, children }: { label: string; children: ReactNode }) {
 }
 
 function CategorySelect({ value = 'general' }: { value?: PracticeCategory }) {
-  return <select name="category" defaultValue={value}>{categoryOrder.map((category) => <option value={category} key={category}>{categoryLabels[category]}</option>)}</select>
+  return <Select name="category" defaultValue={value}>{categoryOrder.map((category) => <option value={category} key={category}>{categoryLabels[category]}</option>)}</Select>
 }
 
 function PracticeDialogs(props: {
@@ -548,10 +536,10 @@ function PracticeDialogs(props: {
   const { editor, logTarget, missedOpen, exerciseOpen, manualOpen, snapshot } = props
   const ownExercise = editor?.id ? snapshot.personalExercises.find((exercise) => exercise.id === editor.id) : null
   return <>
-    <ToggleDialog title={editor?.id ? 'ویرایش تمرین روزانه' : 'افزودن تمرین به برنامه'} open={Boolean(editor && !ownExercise && !editor.session)} onClose={props.onClose}>
+    <Dialog title={editor?.id ? 'ویرایش تمرین روزانه' : 'افزودن تمرین به برنامه'} open={Boolean(editor && !ownExercise && !editor.session)} onClose={props.onClose}>
       <form className="practice-form" onSubmit={props.onPlanSubmit}>
-        <Field label="عنوان تمرین"><input name="title" defaultValue={editor?.title} maxLength={120} required autoFocus /></Field>
-        {snapshot.personalExercises.length > 0 && <Field label="تمرین شخصی"><select name="exercise_id" defaultValue={editor?.exerciseId ?? ''} onChange={(event) => {
+        <Field label="عنوان تمرین"><Input name="title" defaultValue={editor?.title} maxLength={120} required autoFocus /></Field>
+        {snapshot.personalExercises.length > 0 && <Field label="تمرین شخصی"><Select name="exercise_id" defaultValue={editor?.exerciseId ?? ''} onChange={(event) => {
           const chosen = snapshot.personalExercises.find((exercise) => exercise.id === event.target.value)
           const form = event.currentTarget.form
           const title = form?.elements.namedItem('title')
@@ -560,43 +548,43 @@ function PracticeDialogs(props: {
           if (title instanceof HTMLInputElement && chosen) title.value = chosen.title
           if (description instanceof HTMLTextAreaElement && chosen) description.value = chosen.description
           if (category instanceof HTMLSelectElement && chosen) category.value = chosen.category
-        }}><option value="">انتخاب تمرین شخصی</option>{snapshot.personalExercises.map((exercise) => <option value={exercise.id} key={exercise.id}>{exercise.title}</option>)}</select></Field>}
+        }}><option value="">انتخاب تمرین شخصی</option>{snapshot.personalExercises.map((exercise) => <option value={exercise.id} key={exercise.id}>{exercise.title}</option>)}</Select></Field>}
         <Field label="دسته‌بندی"><CategorySelect value={editor?.category} /></Field>
-        <Field label="زمان برنامه‌ریزی‌شده · دقیقه"><input name="duration" type="number" min="1" max="480" defaultValue={editor?.duration || 10} required inputMode="numeric" /></Field>
-        <Field label="توضیحات دلخواه"><textarea name="description" rows={2} maxLength={1000} defaultValue={editor?.description} /></Field>
+        <DurationInput label="زمان برنامه‌ریزی‌شده · دقیقه" value={editor?.duration || 10} max={480} />
+        <Field label="توضیحات دلخواه"><Textarea name="description" rows={2} maxLength={1000} defaultValue={editor?.description} /></Field>
         <div className="dialog-actions"><Button type="submit" disabled={props.busy}>ذخیرهٔ تمرین</Button><Button className="button-outline" onClick={props.onClose}>انصراف</Button></div>
       </form>
-    </ToggleDialog>
-    <ToggleDialog title={editor?.session ? 'ویرایش ثبت تمرین' : 'ثبت دستی تمرین'} open={Boolean(logTarget || editor?.session || manualOpen)} onClose={props.onClose}>
+    </Dialog>
+    <Dialog title={editor?.session ? 'ویرایش ثبت تمرین' : 'ثبت دستی تمرین'} open={Boolean(logTarget || editor?.session || manualOpen)} onClose={props.onClose}>
       <form className="practice-form" onSubmit={props.onLogSubmit}>
-        {snapshot.personalExercises.length > 0 && <Field label="تمرین شخصی"><select name="exercise_id" defaultValue={editor?.session?.exercise_id ?? logTarget?.exercise_id ?? ''} onChange={(event) => {
+        {snapshot.personalExercises.length > 0 && <Field label="تمرین شخصی"><Select name="exercise_id" defaultValue={editor?.session?.exercise_id ?? logTarget?.exercise_id ?? ''} onChange={(event) => {
           const chosen = snapshot.personalExercises.find((exercise) => exercise.id === event.target.value)
           const form = event.currentTarget.form
           const title = form?.elements.namedItem('title')
           const category = form?.elements.namedItem('category')
           if (title instanceof HTMLInputElement && chosen) title.value = chosen.title
           if (category instanceof HTMLSelectElement && chosen) category.value = chosen.category
-        }}><option value="">ثبت با عنوان دلخواه</option>{snapshot.personalExercises.map((exercise) => <option value={exercise.id} key={exercise.id}>{exercise.title}</option>)}</select></Field>}
-        <Field label="عنوان تمرین"><input name="title" defaultValue={editor?.session?.title ?? logTarget?.title ?? ''} maxLength={120} required autoFocus /></Field>
+        }}><option value="">ثبت با عنوان دلخواه</option>{snapshot.personalExercises.map((exercise) => <option value={exercise.id} key={exercise.id}>{exercise.title}</option>)}</Select></Field>}
+        <Field label="عنوان تمرین"><Input name="title" defaultValue={editor?.session?.title ?? logTarget?.title ?? ''} maxLength={120} required autoFocus /></Field>
         <Field label="دسته‌بندی"><CategorySelect value={editor?.session?.category ?? logTarget?.category} /></Field>
-        <Field label="تاریخ تمرین"><input dir="ltr" name="date" type="date" max={tehranDate()} defaultValue={editor?.session?.practiced_at ? tehranDate(new Date(editor.session.practiced_at)) : props.date} required /></Field>
-        <Field label="زمان تمرین · دقیقه"><input name="duration" type="number" min="1" max="1440" defaultValue={editor?.session ? Math.max(1, Math.round(editor.session.duration_seconds / 60)) : ''} required inputMode="numeric" /></Field>
-        <Field label="ارزیابی شخصی · اختیاری"><select name="assessment" defaultValue={editor?.session?.self_assessment ?? ''}><option value="">بدون ارزیابی</option>{[1, 2, 3, 4, 5].map((score) => <option value={score} key={score}>{new Intl.NumberFormat('fa-IR').format(score)} از ۵</option>)}</select></Field>
-        <Field label="یادداشت · اختیاری"><textarea name="notes" rows={2} maxLength={2000} defaultValue={editor?.session?.notes ?? ''} /></Field>
+        <Field label="تاریخ تمرین"><Input dir="ltr" name="date" type="date" max={tehranDate()} defaultValue={editor?.session?.practiced_at ? tehranDate(new Date(editor.session.practiced_at)) : props.date} required /></Field>
+        <Field label="زمان تمرین · دقیقه"><Input name="duration" type="number" min="1" max="1440" defaultValue={editor?.session ? Math.max(1, Math.round(editor.session.duration_seconds / 60)) : ''} required inputMode="numeric" /></Field>
+        <Field label="ارزیابی شخصی · اختیاری"><Select name="assessment" defaultValue={editor?.session?.self_assessment ?? ''}><option value="">بدون ارزیابی</option>{[1, 2, 3, 4, 5].map((score) => <option value={score} key={score}>{new Intl.NumberFormat('fa-IR').format(score)} از ۵</option>)}</Select></Field>
+        <Field label="یادداشت · اختیاری"><Textarea name="notes" rows={2} maxLength={2000} defaultValue={editor?.session?.notes ?? ''} /></Field>
         <div className="dialog-actions"><Button type="submit" disabled={props.busy}>ثبت تمرین</Button><Button className="button-outline" onClick={props.onClose}>انصراف</Button></div>
       </form>
-    </ToggleDialog>
-    <ToggleDialog title="ثبت تمرین‌نکردن" open={missedOpen} onClose={props.onClose}>
+    </Dialog>
+    <Dialog title="ثبت تمرین‌نکردن" open={missedOpen} onClose={props.onClose}>
       <form className="practice-form" onSubmit={props.onMissedSubmit}>
         <p className="dialog-date">{dateLabel.format(new Date(`${props.date}T12:00:00+03:30`))}</p>
-        <Field label="دلیل"><select name="reason" defaultValue={snapshot.missedDays[0]?.reason ?? 'time'}>{reasonOrder.map((reason) => <option value={reason} key={reason}>{reasonLabels[reason]}</option>)}</select></Field>
-        <Field label="یادداشت · اختیاری"><textarea name="note" defaultValue={snapshot.missedDays[0]?.note ?? ''} maxLength={500} rows={2} /></Field>
+        <Field label="دلیل"><Select name="reason" defaultValue={snapshot.missedDays[0]?.reason ?? 'time'}>{reasonOrder.map((reason) => <option value={reason} key={reason}>{reasonLabels[reason]}</option>)}</Select></Field>
+        <Field label="یادداشت · اختیاری"><Textarea name="note" defaultValue={snapshot.missedDays[0]?.note ?? ''} maxLength={500} rows={2} /></Field>
         <div className="dialog-actions"><Button type="submit" disabled={props.busy}>ثبت وضعیت</Button><Button className="button-outline" onClick={props.onClose}>انصراف</Button></div>
       </form>
-    </ToggleDialog>
-    <ToggleDialog title="تمرین‌های شخصی من" open={exerciseOpen} onClose={props.onClose}>
+    </Dialog>
+    <Dialog title="تمرین‌های شخصی من" open={exerciseOpen} onClose={props.onClose}>
       <PersonalExerciseList userId={props.userId} exercises={snapshot.personalExercises} onReload={props.onExerciseListRefresh} />
-    </ToggleDialog>
+    </Dialog>
   </>
 }
 
@@ -626,16 +614,16 @@ function PersonalExerciseList({ userId, exercises, onReload }: { userId: string;
     {error && <p className="error" role="alert">{error}</p>}
     {exercises.map((exercise) => <div className="saved-exercise" key={exercise.id}>
       {editing?.id === exercise.id ? <form className="practice-form" onSubmit={submit}>
-        <Field label="عنوان"><input name="title" defaultValue={exercise.title} required /></Field>
+        <Field label="عنوان"><Input name="title" defaultValue={exercise.title} required /></Field>
         <Field label="دسته‌بندی"><CategorySelect value={exercise.category} /></Field>
-        <Field label="توضیحات"><textarea name="description" defaultValue={exercise.description} rows={2} /></Field>
+        <Field label="توضیحات"><Textarea name="description" defaultValue={exercise.description} rows={2} /></Field>
         <Button type="submit" disabled={busy}>ذخیره</Button>
       </form> : <><div><strong>{exercise.title}</strong><span>{categoryLabels[exercise.category]}</span></div><button className="exercise-more" aria-label="ویرایش" disabled={busy} onClick={() => setEditing(exercise)}><Pencil size={16} /></button><button className="exercise-more" aria-label="حذف" disabled={busy} onClick={() => window.confirm('این تمرین شخصی حذف شود؟') && void removeExercise(exercise.id)}><Trash2 size={16} /></button></>}
     </div>)}
     <form className="practice-form" onSubmit={submit}>
-      <Field label="تمرین شخصی تازه"><input name="title" maxLength={120} required /></Field>
+      <Field label="تمرین شخصی تازه"><Input name="title" maxLength={120} required /></Field>
       <Field label="دسته‌بندی"><CategorySelect /></Field>
-      <Field label="توضیحات"><textarea name="description" rows={2} maxLength={1000} /></Field>
+      <Field label="توضیحات"><Textarea name="description" rows={2} maxLength={1000} /></Field>
       <Button type="submit" disabled={busy}><Plus size={17} />افزودن به تمرین‌های من</Button>
     </form>
   </div>
@@ -672,17 +660,28 @@ function HistoryPanel({ sessions, month, plannedByDate, missedDays, loading, rea
   const weekEndDate = new Date(Date.UTC(year, monthNumber - 1, lastDay, 12))
   const weekStartDate = new Date(weekEndDate)
   weekStartDate.setUTCDate(weekStartDate.getUTCDate() - 6)
-  const weekStart = tehranDate(weekStartDate)
-  const weekEnd = tehranDate(weekEndDate)
-  const weekTotal = sessions.filter((row) => {
-    const day = tehranDate(new Date(row.practiced_at))
-    return day >= weekStart && day <= weekEnd
-  }).reduce((sum, row) => sum + row.duration_seconds, 0)
+  const weekDays = Array.from({ length: 7 }, (_, index) => {
+    const day = new Date(weekStartDate)
+    day.setUTCDate(day.getUTCDate() + index)
+    return { day, seconds: dailyTotals.get(tehranDate(day)) ?? 0 }
+  })
+  const weekTotal = weekDays.reduce((sum, day) => sum + day.seconds, 0)
+  const peak = Math.max(1, ...weekDays.map(({ seconds }) => seconds))
   const categoryTotals = new Map<PracticeCategory, number>()
   for (const session of monthSessions) categoryTotals.set(session.category, (categoryTotals.get(session.category) ?? 0) + session.duration_seconds)
-  return <section className="history-panel">
-    <div className="practice-section-heading"><div><p className="eyebrow"><History size={15} /> دفتر ثبت تمرین</p><h2>سوابق تمرین</h2></div><input dir="ltr" type="month" value={month} max={tehranDate().slice(0, 7)} onChange={(event) => { if (event.target.value) onMonth(event.target.value) }} aria-label="ماه سوابق" /></div>
+  return <Card className="history-panel">
+    <div className="practice-section-heading"><div><p className="eyebrow"><History size={15} /> دفتر ثبت تمرین</p><h2>سوابق تمرین</h2></div><Input dir="ltr" type="month" value={month} max={tehranDate().slice(0, 7)} onChange={(event) => { if (event.target.value) onMonth(event.target.value) }} aria-label="ماه سوابق" /></div>
     <div className="history-summary"><div><strong>{formatDuration(total)}</strong><span>مجموع تمرین ماه</span></div><div><strong>{formatDuration(weekTotal)}</strong><span>{month === tehranDate().slice(0, 7) ? 'هفت روز اخیر' : 'هفت روز پایانی ماه'}</span></div><div><strong>{average === null ? '—' : `${new Intl.NumberFormat('fa-IR', { maximumFractionDigits: 1 }).format(average)} از ۵`}</strong><span>ارزیابی شخصی</span></div></div>
+    {!loading && weekTotal > 0 && <figure className="history-chart">
+      <figcaption>{month === tehranDate().slice(0, 7) ? 'تمرین در هفت روز اخیر' : 'تمرین در هفت روز پایانی ماه'}</figcaption>
+      <ol>{weekDays.map(({ day, seconds }) => {
+        const label = new Intl.DateTimeFormat(LOCALE, { weekday: 'short', timeZone: TIME_ZONE }).format(day)
+        return <li key={tehranDate(day)}>
+          <div className="history-bar" aria-hidden="true"><span style={{ height: (seconds / peak * 100) + '%' }} /></div>
+          <span>{label}</span><small>{new Intl.NumberFormat(LOCALE, { maximumFractionDigits: 1 }).format(seconds / 60)} دقیقه</small>
+        </li>
+      })}</ol>
+    </figure>}
     <div className="category-summary">{categoryOrder.map((category) => <div key={category}><span>{categoryLabels[category]}</span><strong>{formatDuration(categoryTotals.get(category) ?? 0)}</strong></div>)}</div>
     {loading ? <p className="compact-empty" role="status">در حال بارگذاری سوابق تمرین…</p> : monthSessions.length ? monthSessions.map((session) => <SessionRow key={session.id} session={session} readOnly={readOnly} onEdit={() => onEdit(session)} onDelete={() => onDelete(session)} />) : <p className="compact-empty">برای این ماه تمرینی ثبت نشده است.</p>}
     <details className="recent-history"><summary>روزهای ماه</summary>{monthDayKeys(month).reverse().map((date) => {
@@ -693,7 +692,7 @@ function HistoryPanel({ sessions, month, plannedByDate, missedDays, loading, rea
       const totalLabel = planned ? `${formatDuration(seconds)} · ${formatDuration(planned)} برنامه` : seconds ? formatDuration(seconds) : '—'
       return <div className="history-day" key={date}><span>{dateLabel.format(new Date(`${date}T12:00:00+03:30`))}<small>{status}</small></span><strong>{totalLabel}</strong></div>
     })}</details>
-  </section>
+  </Card>
 }
 
 function SessionRow({ session, onEdit, onDelete, readOnly = false }: {
@@ -782,22 +781,22 @@ function InstructorWorkspace({ userId, date, onDateChange, snapshot, onReload, o
   const categoryTotals = new Map<PracticeCategory, number>()
   for (const session of snapshot.sessions) categoryTotals.set(session.category, (categoryTotals.get(session.category) ?? 0) + session.duration_seconds)
   return <div className="instructor-practice">
-    <section className="practice-overview instructor-overview">
-      <label className="instructor-date">روز مشاهده <input dir="ltr" type="date" value={date} max={tehranDate()} onChange={(event) => { if (event.target.value) onDateChange(event.target.value) }} /></label>
+    <Card className="practice-overview instructor-overview">
+      <label className="instructor-date">روز مشاهده <Input dir="ltr" type="date" value={date} max={tehranDate()} onChange={(event) => { if (event.target.value) onDateChange(event.target.value) }} /></label>
       <p className="eyebrow">گزارش روزانهٔ هنرجو</p><h2>{formatDuration(actual)} تمرین انجام‌شده</h2>
       <p>{formatDuration(planned)} برنامه‌ریزی‌شده · {snapshot.items.length} تمرین · {new Intl.NumberFormat('fa-IR').format(adherence)}٪ پایبندی</p>
-    </section>
+    </Card>
     <div className="category-summary instructor-category-summary">{categoryOrder.map((category) => <div key={category}><span>{categoryLabels[category]}</span><strong>{formatDuration(categoryTotals.get(category) ?? 0)}</strong></div>)}</div>
-    <section className="instructor-focus"><div><p className="eyebrow">اولویت این هفته</p><textarea value={focus} onChange={(event) => setFocus(event.target.value)} maxLength={1000} rows={2} placeholder="یک نکتهٔ فنی برای تمرین هنرجو…" /></div><Button disabled={focusBusy} onClick={() => void saveFocus()}>{focusBusy ? 'در حال ذخیره…' : 'ذخیرهٔ تمرکز'}</Button></section>
+    <Card className="instructor-focus"><div><p className="eyebrow">اولویت این هفته</p><Textarea value={focus} onChange={(event) => setFocus(event.target.value)} maxLength={1000} rows={2} placeholder="یک نکتهٔ فنی برای تمرین هنرجو…" /></div><Button disabled={focusBusy} onClick={() => void saveFocus()}>{focusBusy ? 'در حال ذخیره…' : 'ذخیرهٔ تمرکز'}</Button></Card>
     <section className="practice-section-heading instructor-heading"><div><h2>تمرین‌های پیشنهادشده</h2><p>برنامهٔ هنرجو مستقل و بدون تغییر باقی می‌ماند.</p></div><Button className="quiet-add" disabled={recommendationBusy} onClick={() => setRecommendationOpen(true)}><Plus size={18} />پیشنهاد تمرین</Button></section>
     {!snapshot.weeklyItems.length && <p className="compact-empty">برای این هفته پیشنهادی ثبت نشده است.</p>}
     {snapshot.weeklyItems.map((item) => <article className="recommendation-row" key={item.id}><div><strong>{item.title}</strong><span>{formatDuration(item.recommended_seconds)} · {categoryLabels[item.category]}</span>{item.instructions && <small>{item.instructions}</small>}</div></article>)}
-    <section className="daily-plan instructor-observation"><div className="practice-section-heading"><div><h2>برنامه و ثبت‌های هنرجو</h2><p>فقط برای مشاهده</p></div></div>{snapshot.items.map((item) => <article className="instructor-observed" key={item.id}><div><strong>{item.title}</strong><small>{categoryLabels[item.category]} · {formatDuration(item.planned_seconds)} برنامه</small></div><strong>{formatDuration(snapshot.sessions.filter((session) => session.plan_item_id === item.id).reduce((sum, session) => sum + session.duration_seconds, 0))} ثبت‌شده</strong></article>)}{snapshot.sessions.map((session) => <SessionRow key={session.id} session={session} readOnly onEdit={() => {}} onDelete={() => {}} />)}</section>
-    <section className="daily-plan instructor-observation"><div className="practice-section-heading"><div><h2>تمرین‌های قابل استفاده</h2><p>کتابخانهٔ آموزشی مدرس</p></div><Button className="quiet-add" disabled={libraryBusy} onClick={() => { setEditingExercise(null); setLibraryOpen(true) }}><Plus size={17} />تعریف تمرین</Button></div>{snapshot.instructorExercises.length ? snapshot.instructorExercises.map((exercise) => <div className="instructor-observed" key={exercise.id}><div><strong>{exercise.title}</strong><small>{categoryLabels[exercise.category]}</small><span>{exercise.instructions}</span></div><div className="exercise-tools"><button className="exercise-more" aria-label={`ویرایش ${exercise.title}`} disabled={libraryBusy} onClick={() => { setEditingExercise(exercise); setLibraryOpen(true) }}><Pencil size={16} /></button><button className="exercise-more" aria-label={`حذف ${exercise.title}`} disabled={libraryBusy} onClick={() => void removeInstructorExercise(exercise)}><Trash2 size={16} /></button></div></div>) : <p className="compact-empty">کتابخانه هنوز تمرینی ندارد.</p>}</section>
-    <ToggleDialog title={editingExercise ? 'ویرایش تمرین آموزشی' : 'تعریف تمرین آموزشی'} open={libraryOpen} onClose={() => { if (!libraryBusy) { setLibraryOpen(false); setEditingExercise(null) } }}><form className="practice-form" onSubmit={submitExercise}><Field label="عنوان تمرین"><input name="title" defaultValue={editingExercise?.title ?? ''} required maxLength={120} /></Field><Field label="دسته‌بندی"><CategorySelect value={editingExercise?.category} /></Field><Field label="راهنمای فنی"><textarea name="instructions" defaultValue={editingExercise?.instructions ?? ''} rows={3} maxLength={1000} /></Field><Button type="submit" disabled={libraryBusy}>{libraryBusy ? 'در حال ذخیره…' : 'ذخیره در کتابخانه'}</Button></form></ToggleDialog>
-    <ToggleDialog title="پیشنهاد تمرین برای این هفته" open={recommendationOpen} onClose={() => setRecommendationOpen(false)}><form className="practice-form" onSubmit={addRecommendation}>
-      {snapshot.instructorExercises.length > 0 && <Field label="از کتابخانهٔ آموزشی"><select name="library_exercise_id" defaultValue="" onChange={(event) => { const exercise = snapshot.instructorExercises.find((row) => row.id === event.target.value); const form = event.currentTarget.form; const title = form?.elements.namedItem('title'); const category = form?.elements.namedItem('category'); const instructions = form?.elements.namedItem('instructions'); if (title instanceof HTMLInputElement && exercise) title.value = exercise.title; if (category instanceof HTMLSelectElement && exercise) category.value = exercise.category; if (instructions instanceof HTMLTextAreaElement && exercise) instructions.value = exercise.instructions }}><option value="">تمرین دلخواه</option>{snapshot.instructorExercises.map((exercise) => <option value={exercise.id} key={exercise.id}>{exercise.title}</option>)}</select></Field>}
-      <Field label="عنوان تمرین"><input name="title" required maxLength={120} /></Field><Field label="دسته‌بندی"><CategorySelect /></Field><Field label="مدت پیشنهادی · دقیقه"><input name="duration" type="number" min="1" max="480" defaultValue="10" required /></Field><Field label="راهنمای فنی"><textarea name="instructions" rows={3} maxLength={1000} /></Field><Button type="submit" disabled={recommendationBusy}>{recommendationBusy ? 'در حال ثبت…' : 'ثبت پیشنهاد'}</Button></form></ToggleDialog>
+    <Card className="daily-plan instructor-observation instructor-readonly"><div className="practice-section-heading"><h2>برنامه و ثبت‌های هنرجو</h2><Badge>فقط مشاهده</Badge></div>{snapshot.items.map((item) => <article className="instructor-observed" key={item.id}><div><strong>{item.title}</strong><small>{categoryLabels[item.category]} · {formatDuration(item.planned_seconds)} برنامه</small></div><strong>{formatDuration(snapshot.sessions.filter((session) => session.plan_item_id === item.id).reduce((sum, session) => sum + session.duration_seconds, 0))} ثبت‌شده</strong></article>)}{snapshot.sessions.map((session) => <SessionRow key={session.id} session={session} readOnly onEdit={() => {}} onDelete={() => {}} />)}</Card>
+    <Card className="daily-plan instructor-observation instructor-library"><div className="practice-section-heading"><div><h2>تمرین‌های قابل استفاده</h2><p>کتابخانهٔ آموزشی مدرس</p></div><Button className="quiet-add" disabled={libraryBusy} onClick={() => { setEditingExercise(null); setLibraryOpen(true) }}><Plus size={17} />تعریف تمرین</Button></div>{snapshot.instructorExercises.length ? snapshot.instructorExercises.map((exercise) => <div className="instructor-observed" key={exercise.id}><div><strong>{exercise.title}</strong><small>{categoryLabels[exercise.category]}</small><span>{exercise.instructions}</span></div><div className="exercise-tools"><button className="exercise-more" aria-label={`ویرایش ${exercise.title}`} disabled={libraryBusy} onClick={() => { setEditingExercise(exercise); setLibraryOpen(true) }}><Pencil size={16} /></button><button className="exercise-more" aria-label={`حذف ${exercise.title}`} disabled={libraryBusy} onClick={() => void removeInstructorExercise(exercise)}><Trash2 size={16} /></button></div></div>) : <p className="compact-empty">کتابخانه هنوز تمرینی ندارد.</p>}</Card>
+    <Dialog title={editingExercise ? 'ویرایش تمرین آموزشی' : 'تعریف تمرین آموزشی'} open={libraryOpen} onClose={() => { if (!libraryBusy) { setLibraryOpen(false); setEditingExercise(null) } }}><form className="practice-form" onSubmit={submitExercise}><Field label="عنوان تمرین"><Input name="title" defaultValue={editingExercise?.title ?? ''} required maxLength={120} /></Field><Field label="دسته‌بندی"><CategorySelect value={editingExercise?.category} /></Field><Field label="راهنمای فنی"><Textarea name="instructions" defaultValue={editingExercise?.instructions ?? ''} rows={3} maxLength={1000} /></Field><Button type="submit" disabled={libraryBusy}>{libraryBusy ? 'در حال ذخیره…' : 'ذخیره در کتابخانه'}</Button></form></Dialog>
+    <Dialog title="پیشنهاد تمرین برای این هفته" open={recommendationOpen} onClose={() => setRecommendationOpen(false)}><form className="practice-form" onSubmit={addRecommendation}>
+      {snapshot.instructorExercises.length > 0 && <Field label="از کتابخانهٔ آموزشی"><Select name="library_exercise_id" defaultValue="" onChange={(event) => { const exercise = snapshot.instructorExercises.find((row) => row.id === event.target.value); const form = event.currentTarget.form; const title = form?.elements.namedItem('title'); const category = form?.elements.namedItem('category'); const instructions = form?.elements.namedItem('instructions'); if (title instanceof HTMLInputElement && exercise) title.value = exercise.title; if (category instanceof HTMLSelectElement && exercise) category.value = exercise.category; if (instructions instanceof HTMLTextAreaElement && exercise) instructions.value = exercise.instructions }}><option value="">تمرین دلخواه</option>{snapshot.instructorExercises.map((exercise) => <option value={exercise.id} key={exercise.id}>{exercise.title}</option>)}</Select></Field>}
+      <Field label="عنوان تمرین"><Input name="title" required maxLength={120} /></Field><Field label="دسته‌بندی"><CategorySelect /></Field><Field label="مدت پیشنهادی · دقیقه"><Input name="duration" type="number" min="1" max="480" defaultValue="10" required /></Field><Field label="راهنمای فنی"><Textarea name="instructions" rows={3} maxLength={1000} /></Field><Button type="submit" disabled={recommendationBusy}>{recommendationBusy ? 'در حال ثبت…' : 'ثبت پیشنهاد'}</Button></form></Dialog>
   </div>
 }
 

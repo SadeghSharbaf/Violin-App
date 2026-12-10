@@ -4,9 +4,9 @@ import type { CSSProperties } from 'react'
 import { Link, Navigate, Route, Routes, useLocation } from 'react-router-dom'
 import musicStand from './assets/music-stand.jpg'
 import { PracticeWorkspace } from './practice'
-import { APP_SUBTITLE } from './config'
+import { APP_SUBTITLE, LOCALE, TIME_ZONE } from './config'
 import type { Profile, Role } from './database'
-import { AccountMenu, BrandMark, Ornament, Wordmark } from './ui'
+import { AccountMenu, BrandMark, Card, Ornament, Wordmark } from './ui'
 
 const roleLabels = { student: 'هنرجو', instructor: 'مدرس' }
 
@@ -17,8 +17,15 @@ const destinations = [
   { path: '/journal', label: 'دفتر رشد', icon: BookOpen, empty: 'دفتر رشد هنوز یادداشتی ندارد.' },
 ] as const
 
-function JournalHome({ role, userId }: { role: Role; userId: string }) {
-  return <PracticeWorkspace userId={userId} role={role} />
+function JournalHome({ role, userId, name }: { role: Role; userId: string; name: string }) {
+  return <>
+    <div className="home-greeting">
+      <h1>سلام، <bdi>{name}</bdi></h1>
+      <p><CalendarDays size={17} aria-hidden="true" />{new Intl.DateTimeFormat(LOCALE, { dateStyle: 'full', timeZone: TIME_ZONE }).format(new Date())}</p>
+      <Ornament />
+    </div>
+    <PracticeWorkspace userId={userId} role={role} />
+  </>
 }
 
 type DestinationPage = Extract<(typeof destinations)[number], { empty: string }>
@@ -31,10 +38,10 @@ function EmptyPage({ destination, userId, role }: { destination: DestinationPage
         <h1>{destination.label}</h1>
         <Ornament />
       </div>
-      <div className="empty-page">
+      <Card className="empty-page">
         <img src={musicStand} alt="" width={320} height={320} decoding="async" />
         <p>{destination.empty}</p>
-      </div>
+      </Card>
     </>
   )
 }
@@ -93,7 +100,7 @@ export function Journal({ profile, busy, error, onSignOut }: {
         {error && <p className="error mb-4" role="alert">{error}</p>}
         <div className="journal-page" key={pathname}>
           <Routes>
-            <Route index element={<JournalHome role={profile.role} userId={profile.id} />} />
+            <Route index element={<JournalHome role={profile.role} userId={profile.id} name={profile.display_name} />} />
             {destinations.map((destination) => 'empty' in destination && (
               <Route key={destination.path} path={destination.path} element={<EmptyPage destination={destination} userId={profile.id} role={profile.role} />} />
             ))}

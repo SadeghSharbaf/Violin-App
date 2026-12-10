@@ -1,7 +1,6 @@
 import { Eye, EyeOff, LockKeyhole, LogIn, Mail } from 'lucide-react'
 import { useState } from 'react'
 import type { FormEvent, ReactNode } from 'react'
-import violinEngraving from './assets/violin-engraving.jpg'
 import { signIn } from './auth'
 import { APP_SUBTITLE } from './config'
 import { Button, Input, Ornament, Wordmark } from './ui'
@@ -15,9 +14,7 @@ export function Entrance({ children }: { children: ReactNode }) {
         <p>{APP_SUBTITLE}</p>
         <Ornament />
       </header>
-      <div className="entrance-art" aria-hidden="true">
-        <img src={violinEngraving} alt="" width={512} height={768} decoding="async" />
-      </div>
+      <div className="entrance-art" aria-hidden="true" />
       {children}
     </main>
   )
@@ -66,14 +63,14 @@ export function Login() {
         <h1 className="sr-only">ورود به دفتر</h1>
         <form className="login-form" noValidate onSubmit={submit} aria-busy={busy}>
           <div className="input-wrap">
-            <Input id="email" name="email" dir="ltr" type="email" autoComplete="username"
+            <Input className="input" id="email" name="email" dir="ltr" type="email" autoComplete="username"
               aria-invalid={invalid === 'email'} aria-describedby={invalid === 'email' ? 'login-error' : undefined}
               placeholder=" " required spellCheck={false} autoCapitalize="none" disabled={busy} />
             <label className="field-label" htmlFor="email">ایمیل</label>
             <Mail className="input-icon" size={18} strokeWidth={1.55} aria-hidden="true" />
           </div>
           <div className="input-wrap">
-            <Input id="password" name="password" dir="ltr" className="password-input"
+            <Input id="password" name="password" dir="ltr" className="input password-input"
               type={visible ? 'text' : 'password'} autoComplete="current-password"
               aria-invalid={invalid === 'password'} aria-describedby={invalid === 'password' ? 'login-error' : undefined}
               placeholder=" " required spellCheck={false} autoCapitalize="none" disabled={busy} />
