@@ -5,8 +5,9 @@ import {
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { FormEvent, ReactNode } from 'react'
 import { client } from './auth'
-import { TeachingSummary } from './feedback'
+import { TeachingSummary } from './teaching-summary'
 import { summarizePractice } from './practice-metrics'
+import { clearPendingFinish, readPendingFinish, storePendingFinish } from './pending-finish'
 import { LOCALE, TIME_ZONE } from './config'
 import type {
   DailyPracticeItem, InstructorExercise, PracticeCategory, PracticeReason, PracticeSession,
@@ -14,7 +15,7 @@ import type {
 } from './database'
 import {
   cancelTimer, categoryLabels, deleteInstructorExercise, deletePersonalExercise, deletePlanItem, deleteSession,
-  ensureDailyPlan, finishTimer, formatDuration, loadPractice, reasonLabels, recordMissedDay,
+  ensureDailyPlan, finishTimer, formatDuration, hasFinishedTimer, loadPractice, reasonLabels, recordMissedDay,
   restoreDefaultPlan, saveInstructorExercise, savePersonalExercise, savePlanItem, saveSession,
   saveWeeklyItem, saveWeeklyPlan, startTimer, tehranDate, updateTimer,
 } from './practice-data'
@@ -59,6 +60,8 @@ export function PracticeWorkspace({ userId, role, growth = false, onHistoryChang
   const [error, setError] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+  const [pending, setPending] = useState(() => role === 'student' && !growth ? readPendingFinish(userId) : null)
+  const finishing = useRef(false)
   const [editor, setEditor] = useState<EditorSeed | null>(null)
   const [logTarget, setLogTarget] = useState<DailyPracticeItem | null>(null)
   const [manualOpen, setManualOpen] = useState(false)
@@ -109,6 +112,7 @@ export function PracticeWorkspace({ userId, role, growth = false, onHistoryChang
   }, [reload])
 
   useEffect(() => {
+    if (!growth) return
     let cancelled = false
     setHistoryLoading(true)
     setError(null)
@@ -166,7 +170,7 @@ export function PracticeWorkspace({ userId, role, growth = false, onHistoryChang
       .catch((cause: unknown) => { if (!cancelled) setError(cause instanceof Error ? cause.message : 'بارگذاری تاریخچه انجام نشد.') })
       .finally(() => { if (!cancelled) setHistoryLoading(false) })
     return () => { cancelled = true }
-  }, [historyMonth, role, userId, snapshot?.sessions])
+  }, [growth, historyMonth, role, userId, snapshot?.sessions])
 
   const timer = snapshot?.timer ?? null
   useEffect(() => {
@@ -174,16 +178,17 @@ export function PracticeWorkspace({ userId, role, growth = false, onHistoryChang
   }, [date, tick, timer?.id])
 
   useEffect(() => {
-    if (!timer?.is_running) return
+    if (!timer?.is_running || pending?.timerId === timer.id) return
     const timerId = window.setInterval(() => setTick(Date.now()), 1000)
     return () => window.clearInterval(timerId)
-  }, [timer?.id, timer?.is_running, timer?.started_at])
+  }, [timer?.id, timer?.is_running, timer?.started_at, pending?.timerId])
 
   const elapsed = useMemo(() => {
     if (!timer) return 0
+    if (pending?.timerId === timer.id) return pending.seconds
     return timer.accumulated_seconds + (timer.is_running && timer.started_at
       ? Math.max(0, Math.floor((tick - new Date(timer.started_at).getTime()) / 1000)) : 0)
-  }, [tick, timer])
+  }, [tick, timer, pending])
 
   const { itemSeconds, planned, actual, adherence } = useMemo(
     () => summarizePractice(snapshot?.items ?? [], snapshot?.sessions ?? []),
@@ -199,8 +204,10 @@ export function PracticeWorkspace({ userId, role, growth = false, onHistoryChang
       const refreshed = await reload()
       if (success && refreshed) setNotice(success)
       if (growth) onHistoryChange?.()
+      return true
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'ذخیره انجام نشد.')
+      return false
     } finally {
       setBusy(false)
     }
@@ -214,7 +221,7 @@ export function PracticeWorkspace({ userId, role, growth = false, onHistoryChang
     if (!isToday) return setError('زمان‌سنج فقط برای برنامهٔ امروز فعال است.')
     const currentItem = currentSnapshot.items.find((entry) => entry.id === item.id)
     if (!currentItem) return setError('این تمرین دیگر در برنامهٔ روزانه نیست. دفتر را تازه‌سازی کنید.')
-    if (busy || currentSnapshot.timer) return
+    if (busy || currentSnapshot.timer || pending) return
     await perform(async () => {
       await startTimer({
         student_id: userId, plan_item_id: currentItem.id, exercise_id: currentItem.exercise_id,
@@ -225,17 +232,57 @@ export function PracticeWorkspace({ userId, role, growth = false, onHistoryChang
   }
 
   async function timerAction(action: 'pause' | 'resume' | 'finish' | 'cancel') {
-    const currentTimer = getCurrentSnapshot()?.timer
-    if (!currentTimer || busy) return
+    const currentSnapshot = getCurrentSnapshot()
+    const currentTimer = currentSnapshot?.timer
+    if (!currentSnapshot || busy || finishing.current) return
+    if (action !== 'finish' && (!currentTimer || pending)) return
     if (action === 'cancel' && !window.confirm('زمان‌سنج لغو شود؟ این تمرین در سوابق ثبت نخواهد شد.')) return
-    const currentElapsed = currentTimer.accumulated_seconds + (currentTimer.is_running && currentTimer.started_at
-      ? Math.max(0, Math.floor((Date.now() - new Date(currentTimer.started_at).getTime()) / 1000)) : 0)
-    await perform(async () => {
-      if (action === 'pause') await updateTimer(currentTimer, false, currentElapsed)
-      if (action === 'resume') await updateTimer(currentTimer, true, currentElapsed)
-      if (action === 'finish') await finishTimer(currentTimer, currentElapsed)
-      if (action === 'cancel') await cancelTimer(currentTimer.id)
-    }, action === 'finish' ? 'زمان تمرین ثبت شد.' : undefined)
+    const currentElapsed = currentTimer ? currentTimer.accumulated_seconds + (currentTimer.is_running && currentTimer.started_at
+      ? Math.max(0, Math.floor((Date.now() - new Date(currentTimer.started_at).getTime()) / 1000)) : 0) : 0
+    if (action !== 'finish') {
+      if (!currentTimer) return
+      if (!navigator.onLine) return setError('برای تغییر وضعیت زمان‌سنج به اینترنت نیاز دارید.')
+      await perform(async () => {
+        if (action === 'pause') await updateTimer(currentTimer, false, currentElapsed)
+        if (action === 'resume') await updateTimer(currentTimer, true, currentElapsed)
+        if (action === 'cancel') await cancelTimer(currentTimer.id)
+      })
+      return
+    }
+    const finish = pending ?? (currentTimer ? {
+      timerId: currentTimer.id, seconds: currentElapsed, finishedAt: new Date().toISOString(),
+    } : null)
+    if (!finish) return
+    const stored = storePendingFinish(userId, finish)
+    setPending(finish)
+    setNotice(null)
+    if (!navigator.onLine) {
+      setError(stored ? 'مدت تمرین در این دستگاه نگه داشته شد. پس از اتصال، ثبت را دوباره بزنید.'
+        : 'این دستگاه نتوانست مدت را ذخیره کند. صفحه را باز نگه دارید و پس از اتصال دوباره تلاش کنید.')
+      return
+    }
+
+    finishing.current = true
+    try {
+      const saved = await perform(async () => {
+        if (currentTimer?.id === finish.timerId) await finishTimer(currentTimer, finish.seconds, finish.finishedAt)
+        else if (!(await hasFinishedTimer(userId, finish.timerId))) {
+          throw new Error('زمان‌سنج در سرور در دسترس نیست و ثبت قبلی پیدا نشد. مدت را یادداشت کنید و در صورت نیاز تمرین را دستی ثبت کنید.')
+        }
+        clearPendingFinish(userId)
+        setPending(null)
+      }, 'زمان تمرین ثبت شد.')
+      if (!saved && !stored) setError((message) => (message ? message + ' ' : '') +
+        'نسخهٔ محلی ذخیره نشد. صفحه را باز نگه دارید.')
+    } finally { finishing.current = false }
+  }
+
+  function discardPending() {
+    if (busy || !window.confirm('درخواست ثبتِ روی این دستگاه پاک شود؟')) return
+    clearPendingFinish(userId)
+    setPending(null)
+    setTick(Date.now())
+    setError(null)
   }
 
   async function submitPlan(event: FormEvent<HTMLFormElement>) {
@@ -377,6 +424,11 @@ export function PracticeWorkspace({ userId, role, growth = false, onHistoryChang
 
   return <div className={role === 'student' ? 'practice-module student-dashboard' : 'practice-module'}>
     <PracticeStatus error={error} notice={notice} />
+    {pending && <p className="practice-message pending-finish" role="status">
+      ثبت در انتظار تأیید سرور · {formatDuration(pending.seconds)}
+      {timer?.id !== pending.timerId && <Button className="button-outline" disabled={busy} onClick={() => void timerAction('finish')}>بررسی ثبت</Button>}
+      <Button className="button-outline" disabled={busy} onClick={discardPending}>پاک کردن درخواست محلی</Button>
+    </p>}
     {role === 'student' ? (
       <>
         <Card className={timer ? 'practice-overview is-timing' : 'practice-overview'} dir="rtl">
@@ -403,16 +455,16 @@ export function PracticeWorkspace({ userId, role, growth = false, onHistoryChang
                 : formatDuration(Math.max(timer.planned_seconds - elapsed, 0)) + ' مانده'}</small>
             </ProgressRing>
             <div className="timer-controls">
-              <Button className="timer-action" disabled={busy} onClick={() => void timerAction(timer.is_running ? 'pause' : 'resume')}>
+              <Button className="timer-action" disabled={busy || Boolean(pending)} onClick={() => void timerAction(timer.is_running ? 'pause' : 'resume')}>
                 {timer.is_running ? <Pause size={17} /> : <Play size={17} />}{timer.is_running ? 'مکث' : 'ادامه'}
               </Button>
-              <Button className="timer-action timer-finish" disabled={busy} onClick={() => void timerAction('finish')}><Check size={17} />پایان و ثبت</Button>
-              <button type="button" className="timer-cancel" disabled={busy} onClick={() => void timerAction('cancel')}>لغو</button>
+              <Button className="timer-action timer-finish" disabled={busy} onClick={() => void timerAction('finish')}><Check size={17} />{pending ? 'تلاش دوباره برای ثبت' : 'پایان و ثبت'}</Button>
+              <button type="button" className="timer-cancel" disabled={busy || Boolean(pending)} onClick={() => void timerAction('cancel')}>لغو</button>
             </div>
           </div> : isToday ? <Button className="overview-start" onClick={() => {
             const firstItem = snapshot.items[0]
             if (firstItem) void beginTimer(firstItem)
-          }} disabled={!snapshot.items.length || busy}>
+          }} disabled={!snapshot.items.length || busy || Boolean(pending)}>
             <Play size={18} fill="currentColor" />شروع تمرین امروز
           </Button> : <p className="past-day-note">سوابق این روز فقط برای مرور نمایش داده می‌شود.</p>}
           <div className="overview-actions">
@@ -448,7 +500,7 @@ export function PracticeWorkspace({ userId, role, growth = false, onHistoryChang
                 <div className="exercise-progress"><Progress value={percent} label={`پیشرفت ${item.title}`} /><small>{formatDuration(completed)} از {formatDuration(item.planned_seconds)}</small><span className="completion-label">{completed >= item.planned_seconds ? 'تکمیل‌شده' : completed ? 'در حال تکمیل' : 'شروع‌نشده'}</span></div>
               </div>
               <div className="exercise-tools">
-                <button className="round-play" aria-label={`شروع ${item.title}`} disabled={!isToday || busy || Boolean(timer)} onClick={() => void beginTimer(item)}><Play size={16} fill="currentColor" /></button>
+                <button className="round-play" aria-label={`شروع ${item.title}`} disabled={!isToday || busy || Boolean(timer) || Boolean(pending)} onClick={() => void beginTimer(item)}><Play size={16} fill="currentColor" /></button>
                 <button className="exercise-more" aria-label={`ویرایش ${item.title}`} disabled={!isToday || Boolean(timer) || busy} onClick={() => setEditor({ id: item.id, title: item.title, category: item.category, duration: Math.round(item.planned_seconds / 60), description: item.description, exerciseId: item.exercise_id })}><Pencil size={16} /></button>
                 <button className="exercise-more" aria-label="ثبت دستی تمرین" onClick={() => setLogTarget(item)}><Clock3 size={17} /></button>
                 <button className="exercise-more reorder-button" aria-label="جابجایی به بالا" disabled={!isToday || Boolean(timer) || !index || busy} onClick={() => void moveItem(item, -1)}><ArrowUp size={16} /></button>

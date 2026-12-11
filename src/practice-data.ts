@@ -180,17 +180,27 @@ export async function updateTimer(timer: PracticeTimer, running: boolean, elapse
   if (error) throw new Error('وضعیت زمان‌سنج ذخیره نشد.')
 }
 
-export async function finishTimer(timer: PracticeTimer, duration: number) {
+export async function finishTimer(timer: PracticeTimer, duration: number, finishedAt: string) {
   if (!client) throw new Error('اتصال به دفتر برقرار نیست.')
   const session = {
     student_id: timer.student_id, plan_item_id: timer.plan_item_id, exercise_id: timer.exercise_id,
     timer_id: timer.id, title: timer.title, category: timer.category, duration_seconds: Math.max(1, duration),
-    practiced_at: new Date().toISOString(), self_assessment: null, notes: '',
+    practiced_at: finishedAt, self_assessment: null, notes: '',
   }
   const { error: saveError } = await client.from('practice_sessions').insert(session)
-  if (saveError && saveError.code !== '23505') throw new Error('ثبت زمان تمرین انجام نشد.')
+  if (saveError && (saveError.code !== '23505' || !(await hasFinishedTimer(timer.student_id, timer.id)))) {
+    throw new Error('ثبت زمان تمرین انجام نشد.')
+  }
   const { error: removeError } = await client.from('practice_timers').delete().eq('id', timer.id)
   if (removeError) throw new Error('تمرین ثبت شد، اما پاک‌سازی زمان‌سنج انجام نشد.')
+}
+
+export async function hasFinishedTimer(studentId: string, timerId: string) {
+  if (!client) throw new Error('اتصال به دفتر برقرار نیست.')
+  const { data, error } = await client.from('practice_sessions').select('id')
+    .eq('student_id', studentId).eq('timer_id', timerId).maybeSingle()
+  if (error) throw new Error('بررسی وضعیت ثبت ممکن نشد. دوباره تلاش کنید.')
+  return Boolean(data)
 }
 
 export async function cancelTimer(id: string) {

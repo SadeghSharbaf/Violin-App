@@ -106,3 +106,43 @@ export function recurrenceLabel(total: number, current: number) {
   if (current === 2) return 'اشتباه تکرارشونده'
   return total === 1 ? 'اشتباه جدید' : 'سابقهٔ مشاهده'
 }
+
+async function loadTeachingSummary(role: Role) {
+  const db = connection()
+  const [recent, mistakes, next] = await Promise.all([
+    db.from('weekly_lessons').select('*').eq('status','completed').order('session_week',{ascending:false}).limit(8),
+    allRows<Mistake>((a,b) => db.from('mistakes').select('*').neq('status','resolved').order('last_observed',{ascending:false}).order('id').range(a,b)),
+    role === 'instructor'
+      ? db.from('weekly_lessons').select('lesson_date').in('status',['scheduled','draft']).gte('lesson_date',tehranDate())
+        .order('lesson_date').order('id').limit(1).maybeSingle()
+      : { data: null, error: null },
+  ])
+  if (recent.error || next.error) throw new Error('خلاصهٔ آموزش بارگذاری نشد.')
+  const lessons = recent.data ?? []
+  const activeIds = mistakes.map((item) => item.id)
+  const batches = Array.from({ length: Math.ceil(activeIds.length / 50) }, (_, index) => activeIds.slice(index * 50, (index + 1) * 50))
+  const [observations, ...corrections] = await Promise.all([
+    lessons.length ? allRows<MistakeObservation>((a,b) => db.from('mistake_observations').select('*')
+      .in('lesson_id',lessons.map((row) => row.id)).order('id').range(a,b)) : [],
+    ...batches.map((ids) => db.from('corrective_exercises').select('*').in('mistake_id',ids)
+      .order('created_at',{ascending:false}).order('id').limit(3)),
+  ] as const)
+  if (corrections.some((result) => result.error)) throw new Error('تمرین‌های اصلاحی بارگذاری نشدند.')
+  const exercises = corrections.flatMap((result) => result.data ?? [])
+    .sort((a,b) => b.created_at.localeCompare(a.created_at) || a.id.localeCompare(b.id)).slice(0,3)
+  return { lessons, mistakes, observations, exercises, upcoming: next.data }
+}
+
+export function useTeachingSummary(role: Role) {
+  const [version, setVersion] = useState(0)
+  const [state, setState] = useState<{ data?: Awaited<ReturnType<typeof loadTeachingSummary>>; error?: string }>({})
+  useEffect(() => {
+    let current = true
+    void loadTeachingSummary(role).then(
+      (data) => { if (current) setState({ data }) },
+      () => { if (current) setState({ error: 'خلاصهٔ آموزش بارگذاری نشد.' }) },
+    )
+    return () => { current = false }
+  }, [role,version])
+  return { ...state, refresh: () => setVersion((previous) => previous + 1) }
+}

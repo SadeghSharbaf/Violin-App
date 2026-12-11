@@ -1,9 +1,11 @@
-import { useState } from 'react'
+import { lazy, Suspense, useState } from 'react'
 import { Navigate, useLocation } from 'react-router-dom'
 import { signOut, useAccess } from './auth'
-import { Journal } from './journal'
 import { Entrance, Login } from './login'
+import { LoadBoundary } from './load-boundary'
 import { Button } from './ui'
+
+const Journal = lazy(() => import('./journal'))
 
 export function App() {
   const { access, retry } = useAccess()
@@ -46,6 +48,8 @@ export function App() {
       </div></Entrance>
     case 'authorized':
       if (pathname === '/login') return <Navigate to="/" replace />
-      return <Journal profile={access.profile} busy={busy} error={error} onSignOut={() => void leave()} />
+      return <LoadBoundary><Suspense fallback={<Entrance><p className="entrance-content" role="status">در حال باز کردن دفتر…</p></Entrance>}>
+        <Journal key={access.profile.id} profile={access.profile} busy={busy} error={error} onSignOut={() => void leave()} />
+      </Suspense></LoadBoundary>
   }
 }

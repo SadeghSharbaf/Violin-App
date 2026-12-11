@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react'
 import type { FormEvent, ReactNode } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
-import { CalendarDays, ClipboardCheck, Plus, Target, TriangleAlert } from 'lucide-react'
+import { CalendarDays, Plus, Target } from 'lucide-react'
 import { LOCALE, TIME_ZONE } from './config'
 import type { CriticismDraft, InstructorExercise, LessonStatus, Mistake, MistakeAction, MistakeStatus, PracticeCategory, Role, WeeklyLesson } from './database'
 import { addCorrection, recurrence, recurrenceLabel, recommendCorrection, saveLesson, transitionMistake, useFeedback } from './feedback-data'
@@ -373,46 +373,3 @@ export function MistakeBank({ role, userId }: { role: Role; userId: string }) {
   </div>
 }
 
-export function TeachingSummary({ role }: { role: Role }) {
-  const { data, error, refresh } = useFeedback(role)
-  if (!data) return <LoadFeedback error={error} retry={refresh} />
-  const active = data.mistakes.filter((item) => item.status !== 'resolved')
-  const awaiting = active.filter((item) => item.status === 'awaiting_review')
-  const important = active.map((item) => ({ item, ...recurrence(item, data.lessons, data.observations) }))
-    .sort((a,b) => Number(b.item.status === 'awaiting_review') - Number(a.item.status === 'awaiting_review') || b.current - a.current || b.total - a.total)
-    .slice(0, 3)
-  const latest = data.lessons.find((lesson) => lesson.status === 'completed')
-  const upcoming = data.lessons.filter((lesson) => (lesson.status === 'scheduled' || lesson.status === 'draft') && lesson.lesson_date >= tehranDate()).at(-1)
-  const corrections = data.exercises.filter((row) => active.some((item) => item.id === row.mistake_id)).slice(-3).reverse()
-  return <div className="teaching-summary feedback-stack">
-    <Card className="feedback-card">
-      <h2 className="feedback-icon-title"><TriangleAlert size={20} />اشتباه‌های فعال</h2>
-      <p className="feedback-meta">{number.format(active.length)} فعال · {number.format(awaiting.length)} در انتظار بررسی</p>
-      {important.map(({ item, current, total }) => <Link className="feedback-link" key={item.id} to={'/journal?mistake=' + item.id}>
-        {item.title} · {item.status === 'awaiting_review' ? mistakeLabels[item.status] : recurrenceLabel(total, current)}
-      </Link>)}
-      <Link className="feedback-link" to="/journal">بانک اشتباهات</Link>
-    </Card>
-    {!!corrections.length && <Card className="feedback-card"><h2>تمرین‌های اصلاحی جاری</h2>
-      {corrections.map((row) => <Link key={row.id} className="feedback-link" to={'/journal?mistake=' + row.mistake_id}>
-        {row.title} · {formatDuration(row.recommended_seconds)}
-      </Link>)}
-    </Card>}
-    <Card className="feedback-card">
-      <h2 className="feedback-icon-title"><ClipboardCheck size={20} />آخرین ارزیابی مدرس</h2>
-      {latest && latest.score !== null ? <p>{dateLabel(latest.lesson_date)} · {number.format(latest.score)} از ۱۰</p>
-        : <p className="feedback-meta">هنوز ارزیابی نهایی ثبت نشده است.</p>}
-      <Link className="feedback-link" to="/lessons">تاریخچهٔ کلاس‌ها</Link>
-    </Card>
-    {role === 'instructor' && <Card className="feedback-card">
-      <h2 className="feedback-icon-title"><CalendarDays size={20} />جلسهٔ پیش‌رو</h2>
-      <p>{upcoming ? dateLabel(upcoming.lesson_date) : 'زمان جلسه هنوز ثبت نشده است.'}</p>
-      <div className="feedback-actions">
-        <Link className="feedback-link" to="/lessons?new=1">ثبت جلسه جدید</Link>
-        <Link className="feedback-link" to="/lessons?criticism=1">ثبت انتقاد</Link>
-        <Link className="feedback-link" to="/journal">بررسی اشتباهات</Link>
-        <Link className="feedback-link" to={active[0] ? '/journal?mistake=' + active[0].id : '/journal'}>تعریف تمرین اصلاحی</Link>
-      </div>
-    </Card>}
-  </div>
-}

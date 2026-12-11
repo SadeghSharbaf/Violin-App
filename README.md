@@ -1,4 +1,4 @@
-# Crescendo · Phase 04
+# Crescendo · Phase 05
 
 Crescendo is a private Persian violin practice journal for Sadegh and instructor Mahdi Azizi. The React frontend builds to static files. Supabase provides authentication, PostgreSQL, and database authorization.
 
@@ -100,3 +100,49 @@ Include the registry files under `src/components/liquid-glass/` and the real pac
 5. Suggest a goal as the student, edit and publish it as the instructor, then request review as the student and record a final outcome as the instructor. Confirm a third concurrent active goal is rejected and historical outcomes remain readable.
 6. Verify anonymous and inactive reads fail, students cannot publish goals or record outcomes, and instructors cannot mutate student sessions.
 7. Verify narrow RTL layout and keyboard selection with the native controls and official GlassTabs after setup. Cover browsers with and without WebGL2 and reduced-motion mode. Run the normal pnpm production build and check hash navigation through the existing GitHub Pages workflow.
+
+## Phase 05 · Installation and offline use
+
+- **اندروید و رایانه:** نسخهٔ HTTPS کرسندو را باز کنید. اگر دکمهٔ «نصب کرسندو» ظاهر شد، آن را بزنید. در مرورگرهای پشتیبانی‌شده، گزینهٔ نصب در منوی مرورگر هم در دسترس است.
+- **آیفون و آیپد:** سایت را در Safari باز کنید. از دکمهٔ اشتراک‌گذاری، **Add to Home Screen / افزودن به صفحهٔ اصلی** را انتخاب کنید.
+- **به‌روزرسانی:** پس از ظاهر شدن اعلان، کار باز خود را ذخیره کنید و «به‌روزرسانی و بارگذاری دوباره» را بزنید. برگه‌های قدیمی دیگر را هم تازه‌سازی کنید.
+- **آفلاین:** پس از بارگذاری موفق و آماده شدن نسخه، پوستهٔ برنامه باز می‌شود. ورود، تأیید دسترسی و خواندن یا نوشتن داده‌ها به اتصال نیاز دارند. اگر هنگام پایان یک زمان‌سنج باز اتصال قطع شود، شناسهٔ زمان‌سنج، مدت و زمان پایان روی همان دستگاه نگه داشته می‌شوند. پس از اتصال، به همان حساب برگردید و ثبت را دوباره بزنید. داده فقط پس از تأیید سرور ثبت‌شده است. پاک کردن داده‌های مرورگر یا استفاده از دستگاهی دیگر درخواست محلی را منتقل نمی‌کند. اگر ذخیرهٔ مرورگر در دسترس نیست، صفحه را تا زمان اتصال باز نگه دارید.
+
+The existing GitHub Pages workflow still builds with `VITE_BASE_PATH=./`. Deploy the full `dist/` directory, including `sw.js`, the manifest, and `icons/`. The manifest and worker scope are relative to the repository directory. Routes still use hashes, including after a refresh. Service worker registration is production-only.
+
+The service worker has a build-specific allowlist and precaches the entry shell and static assets. Other fingerprinted JavaScript chunks are cached only when requested. Navigation tries the network first and can fall back to the public HTML shell. Updates wait for approval and only remove this app scope's older caches. API and authentication calls, tokens, private data responses, and arbitrary navigation responses are excluded. There is no background synchronization.
+
+### Performance and browser support
+
+Authentication loads before the journal bundle. Growth, class feedback, the Mistake Bank, and export code load on demand. Home reads a compact teaching summary from the most recent eight completed lessons and loads full practice history only when requested. Vazirmatn keeps Arabic/Persian and Latin coverage. Only the Arabic/Persian font is preloaded. Cormorant retains the Latin italic wordmark and all included font faces use swap. Existing WebGL Liquid Glass and reduced-motion behavior are retained. The official component remains scoped to the Growth period control.
+
+The original 1,839,007-byte violin photograph is still used because an installed WebP encoder was unavailable within the file-only workflow. With Google's `cwebp` already available, convert it locally from the repository root:
+
+```sh
+cwebp -q 82 -m 6 src/assets/violin-studio.png -o src/assets/violin-studio.webp
+```
+
+Compare texture and composition at mobile and desktop sizes. Adjust quality as needed toward 150–250 KB, then update the `--violin-photo` URL in `src/crescendo.css` to `violin-studio.webp` and remove the original PNG from the shipped source. Keep a copy of the original outside the deployment. Historical bundle measurements are comparison points only. Record fresh Vite output sizes after the production build.
+
+### Personal export and owner backup
+
+از منوی حساب، «دریافت داده‌ها» را باز کنید. بایگانی JSON یا فایل CSV تمرین، ارزیابی نهایی یا هدف‌ها را انتخاب کنید. فایل در مرورگر ساخته می‌شود. آن را همانند یک سند خصوصی نگهداری کنید.
+
+JSON contains the role-visible records and includes format version, app version, export timestamp, role, and timezone. CSV carries the same metadata and neutralizes spreadsheet formulas in text fields. Student exports exclude lesson drafts and instructor goal drafts. Instructor exports can include their own lesson and goal drafts and authorized student practice history. The export does not contain authentication data or privileged database credentials. It is a personal archive, separate from a database backup.
+
+For database backups, the project owner should open **Database → Backups** in Supabase and confirm the facilities available to the project. On plans without managed backups, follow Supabase's documented CLI `db dump` workflow for logical backups. Keep backup files in protected owner storage and verify restoration in a separate project. See [Supabase database backups](https://supabase.com/docs/guides/platform/backups).
+
+### Source security review
+
+- Phase 01 limits provisioning to one active profile per role at a time and uses the active profile to gate protected routes and RLS. Confirm the deployed project disables new-user and anonymous sign-up and that the two intended UUIDs are the ones provisioned.
+- Phase 02 filters student data by owner and grants the instructor read access to authorized practice records. Phase 04 limits plan writes to the current Tehran date. Older sessions can still be corrected by the student through the journal.
+- Phase 03 hides draft evaluations from the student and restricts finalization and mistake transitions to the existing RPCs. Phase 04 enforces the goal roles and two active slots. Reviewed privileged functions use fixed search paths and restricted grants. Existing migrations are unchanged.
+- The frontend accepts a publishable key or an anon-role JWT. `.env.local` is ignored and was absent from the workspace Git index when inspected. The browser export performs a final active-profile check before downloading. Source inspection does not establish the deployed configuration or historical Git contents.
+
+### Manual production verification
+
+1. Run `pnpm run typecheck` and `pnpm run build` with the production configuration. Confirm the emitted worker references existing hashed assets, the four PNGs and manifest appear in `dist/`, and all four hash routes work under the repository path.
+2. Install on Android or desktop and add to Home Screen on iOS Safari. Check icon cropping, standalone launch, subpath scope and the update prompt across two deployed build versions. Inspect Cache Storage and confirm it holds static files only.
+3. Disconnect with a timer open, choose finish, reload, reconnect and retry. Confirm the original duration and timestamp are written once. Repeat with failed storage and an already-saved session. Check that offline sign-in and private-data access give clear states.
+4. Sign in as each authorized role and check the JSON and all CSV options. Use an instructor draft and text beginning with a spreadsheet formula to confirm safe handling. Verify that anonymous, inactive, and unprovisioned sessions are denied and that student and instructor write boundaries hold in the deployed database.
+5. Check 320, 375, 390 and 430 px, tablet and desktop. Test Persian labels, keyboard focus and the account/download dialog, safe areas, alerts, reduced motion and a browser without WebGL2. Verify the supported and fallback GlassTabs render paths.

@@ -381,6 +381,25 @@ body:has(.practice-dialog[open]) { overflow: hidden; }
 .growth-goal > .button { justify-self: start; }
 .growth-goal [data-slot="badge"] { display: inline-block; margin-inline-end: .35rem; }
 .growth-list { padding-inline-start: 1.2rem; list-style: disc; }
+
+.app-status {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: .45rem .8rem;
+  padding: .5rem max(.7rem, env(safe-area-inset-right)) .5rem max(.7rem, env(safe-area-inset-left));
+  background: var(--espresso);
+  color: var(--cream);
+  border-block-end: 1px solid var(--color-warm-border);
+  font-size: .85rem;
+  text-align: center;
+}
+.app-status:first-child { padding-block-start: max(.5rem, env(safe-area-inset-top)); }
+.app-status > div, .pending-finish { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: .5rem; }
+.app-status .button, .pending-finish .button { min-block-size: 2.75rem; }
+.pending-finish { grid-column: 1 / -1; padding: .65rem; background: var(--espresso); border: 1px solid var(--color-warm-border); border-radius: .75rem; }
+.nav-link:focus-visible { outline-offset: -3px; }
 @media (max-width: 38rem) {
   .growth-chart li:nth-child(even):not(:last-child) small { visibility: hidden; }
 }

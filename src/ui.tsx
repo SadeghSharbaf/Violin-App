@@ -1,5 +1,5 @@
 import * as Menu from '@radix-ui/react-dropdown-menu'
-import { LogOut, Minus, Plus, UserRound, X } from 'lucide-react'
+import { Download, LogOut, Minus, Plus, UserRound, X } from 'lucide-react'
 import { useId, useLayoutEffect, useRef } from 'react'
 import type { ComponentProps, CSSProperties, ReactNode } from 'react'
 import { APP_NAME } from './config'
@@ -123,11 +123,12 @@ export function Dialog({ title, open, onClose, children }: {
   )
 }
 
-export function AccountMenu({ name, role, busy, onSignOut }: {
+export function AccountMenu({ name, role, busy, onSignOut, onExport }: {
   name: string
   role: string
   busy: boolean
   onSignOut: () => void
+  onExport: () => void
 }) {
   return (
     <Menu.Root dir="rtl">
@@ -140,6 +141,9 @@ export function AccountMenu({ name, role, busy, onSignOut }: {
         <Menu.Content className="account-menu" align="end" sideOffset={8} collisionPadding={16}>
           <Menu.Label className="account-label"><bdi>{name}</bdi><span>{role}</span></Menu.Label>
           <Menu.Separator className="menu-separator" />
+          <Menu.Item className="menu-item" disabled={busy} onSelect={onExport}>
+            <Download size={17} aria-hidden="true" />دریافت داده‌ها
+          </Menu.Item>
           <Menu.Item className="menu-item" disabled={busy} onSelect={onSignOut}>
             <LogOut size={17} aria-hidden="true" />
             {busy ? 'در حال خروج…' : 'خروج از حساب'}

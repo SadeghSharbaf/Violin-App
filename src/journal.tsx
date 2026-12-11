@@ -1,14 +1,17 @@
 import { BookOpen, CalendarDays, ChartNoAxesCombined, House } from 'lucide-react'
-import { lazy, Suspense, useLayoutEffect, useRef } from 'react'
+import { lazy, Suspense, useLayoutEffect, useRef, useState } from 'react'
 import type { CSSProperties } from 'react'
 import { Link, Navigate, Route, Routes, useLocation } from 'react-router-dom'
-import { Lessons, MistakeBank } from './feedback'
 import { PracticeWorkspace } from './practice'
+import { LoadBoundary } from './load-boundary'
 import { APP_SUBTITLE, LOCALE, TIME_ZONE } from './config'
 import type { Profile, Role } from './database'
 import { AccountMenu, BrandMark, Ornament, Wordmark } from './ui'
 
 const Growth = lazy(() => import('./growth'))
+const Lessons = lazy(() => import('./feedback').then((module) => ({ default: module.Lessons })))
+const MistakeBank = lazy(() => import('./feedback').then((module) => ({ default: module.MistakeBank })))
+const DataExport = lazy(() => import('./data-export'))
 
 const roleLabels = { student: 'هنرجو', instructor: 'مدرس' }
 
@@ -51,13 +54,14 @@ function JournalNavigation({ pathname }: { pathname: string }) {
   )
 }
 
-export function Journal({ profile, busy, error, onSignOut }: {
+export default function Journal({ profile, busy, error, onSignOut }: {
   profile: Pick<Profile, 'id' | 'display_name' | 'role'>
   busy: boolean
   error: string | null
   onSignOut: () => void
 }) {
   const { pathname } = useLocation()
+  const [exportOpen, setExportOpen] = useState(false)
   const main = useRef<HTMLElement>(null)
   const previous = useRef(pathname)
 
@@ -77,22 +81,27 @@ export function Journal({ profile, busy, error, onSignOut }: {
             <Wordmark />
             <span>{APP_SUBTITLE}</span>
           </Link>
-          <AccountMenu name={profile.display_name} role={roleLabels[profile.role]} busy={busy} onSignOut={onSignOut} />
+          <AccountMenu name={profile.display_name} role={roleLabels[profile.role]} busy={busy} onSignOut={onSignOut} onExport={() => setExportOpen(true)} />
         </div>
       </header>
       <main className="shell-width journal-main" ref={main} tabIndex={-1}>
         {error && <p className="error mb-4" role="alert">{error}</p>}
         <div className="journal-page" key={pathname}>
+          <LoadBoundary><Suspense fallback={<p className="practice-loading" role="status">در حال بارگذاری…</p>}>
           <Routes>
             <Route index element={<JournalHome role={profile.role} userId={profile.id} name={profile.display_name} />} />
-            <Route path="/growth" element={<Suspense fallback={<p className="practice-loading" role="status">در حال بارگذاری…</p>}><Growth role={profile.role} userId={profile.id} /></Suspense>} />
+            <Route path="/growth" element={<Growth role={profile.role} userId={profile.id} />} />
             <Route path="/lessons" element={<Lessons role={profile.role} />} />
             <Route path="/journal" element={<MistakeBank role={profile.role} userId={profile.id} />} />
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>
+          </Suspense></LoadBoundary>
         </div>
       </main>
       <JournalNavigation pathname={pathname} />
+      {exportOpen && <LoadBoundary><Suspense fallback={<p className="sr-only" role="status">در حال آماده‌سازی…</p>}>
+        <DataExport userId={profile.id} role={profile.role} close={() => setExportOpen(false)} />
+      </Suspense></LoadBoundary>}
     </div>
   )
 }
