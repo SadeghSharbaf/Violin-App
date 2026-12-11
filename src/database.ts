@@ -140,9 +140,19 @@ export type CorrectiveExercise = TeachingPair & {
   category: PracticeCategory; recommended_seconds: number; instructions: string; created_at: string
 }
 
+export type GoalStatus = 'draft' | 'active' | 'achieved' | 'not_achieved' | 'deferred'
+export type GoalAction = 'publish' | 'request' | 'achieved' | 'not_achieved' | 'deferred'
+export type MonthlyGoal = {
+  id: string; student_id: string; instructor_id: string; creator_id: string
+  title: string; description: string; category: PracticeCategory; starts_on: string; ends_on: string; month_start: string
+  criteria: string; target_minutes: number | null; status: GoalStatus; review_requested_at: string | null
+  reviewed_by: string | null; feedback: string; completed_at: string | null; created_at: string; updated_at: string; slot: number | null
+}
+
 export type Database = {
   public: {
     Tables: {
+      monthly_goals: Table<MonthlyGoal, never, never>
       weekly_lessons: Table<WeeklyLesson, never, never>
       mistakes: Table<Mistake, never, never>
       lesson_criticisms: Table<LessonCriticism, never, never>
@@ -168,6 +178,11 @@ export type Database = {
     }
     Views: Record<never, never>
     Functions: {
+      save_monthly_goal: { Args: {
+        goal_id: string | null; expected_version: string | null; goal_title: string; detail: string; goal_category: PracticeCategory
+        starts: string; ends: string; success_criteria: string; minutes: number | null
+      }; Returns: string }
+      act_on_monthly_goal: { Args: { goal_id: string; expected_version: string; action_name: GoalAction; instructor_note: string }; Returns: undefined }
       save_weekly_lesson: { Args: {
         target: string | null; expected_version: string | null; week_key: string; lesson_day: string
         next_state: LessonStatus; overall: number | null; priority: string; technical_notes: string; criticisms: CriticismDraft[]

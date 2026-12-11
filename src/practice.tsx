@@ -1,11 +1,12 @@
 import {
   ArrowDown, ArrowUp, Check, Clock3, Crosshair, Hand, History, Layers3, ListChecks, Music2, MoreHorizontal, Pause, Pencil, Play, Plus,
-  RotateCcw, Target, Trash2, TriangleAlert,
+  RotateCcw, Trash2, TriangleAlert,
 } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { FormEvent, ReactNode } from 'react'
 import { client } from './auth'
 import { TeachingSummary } from './feedback'
+import { summarizePractice } from './practice-metrics'
 import { LOCALE, TIME_ZONE } from './config'
 import type {
   DailyPracticeItem, InstructorExercise, PracticeCategory, PracticeReason, PracticeSession,
@@ -46,7 +47,7 @@ type EditorSeed = {
   session?: PracticeSession
 }
 
-export function PracticeWorkspace({ userId, role, growth = false }: { userId: string; role: Role; growth?: boolean }) {
+export function PracticeWorkspace({ userId, role, growth = false, onHistoryChange }: { userId: string; role: Role; growth?: boolean; onHistoryChange?: () => void }) {
   const [snapshot, setSnapshot] = useState<PracticeSnapshot | null>(null)
   const snapshotRef = useRef<{ userId: string; role: Role; date: string; snapshot: PracticeSnapshot } | null>(null)
   const snapshotRequest = useRef(0)
@@ -184,18 +185,10 @@ export function PracticeWorkspace({ userId, role, growth = false }: { userId: st
       ? Math.max(0, Math.floor((tick - new Date(timer.started_at).getTime()) / 1000)) : 0)
   }, [tick, timer])
 
-  const itemSeconds = useMemo(() => {
-    const totals = new Map<string, number>()
-    for (const session of snapshot?.sessions ?? []) {
-      if (session.plan_item_id) totals.set(session.plan_item_id, (totals.get(session.plan_item_id) ?? 0) + session.duration_seconds)
-    }
-    return totals
-  }, [snapshot?.sessions])
-
-  const planned = (snapshot?.items ?? []).reduce((total, item) => total + item.planned_seconds, 0)
-  const actual = (snapshot?.sessions ?? []).reduce((total, session) => total + session.duration_seconds, 0)
-  const capped = (snapshot?.items ?? []).reduce((total, item) => total + Math.min(itemSeconds.get(item.id) ?? 0, item.planned_seconds), 0)
-  const adherence = planned ? Math.floor(capped / planned * 100) : 0
+  const { itemSeconds, planned, actual, adherence } = useMemo(
+    () => summarizePractice(snapshot?.items ?? [], snapshot?.sessions ?? []),
+    [snapshot?.items, snapshot?.sessions],
+  )
 
   async function perform(action: () => Promise<void>, success?: string) {
     setBusy(true)
@@ -205,6 +198,7 @@ export function PracticeWorkspace({ userId, role, growth = false }: { userId: st
       await action()
       const refreshed = await reload()
       if (success && refreshed) setNotice(success)
+      if (growth) onHistoryChange?.()
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'ذخیره انجام نشد.')
     } finally {
@@ -395,8 +389,8 @@ export function PracticeWorkspace({ userId, role, growth = false }: { userId: st
             <div><Check size={17} aria-hidden="true" /><strong>{formatDuration(actual)}</strong><span>انجام‌شده</span></div>
             <div><Layers3 size={17} aria-hidden="true" /><strong>{new Intl.NumberFormat(LOCALE).format(snapshot.items.length)}</strong><span>تعداد تمرین</span></div>
           </div>
-          <ProgressRing value={adherence} className="overview-ring">
-            <strong>{new Intl.NumberFormat(LOCALE).format(adherence)}٪</strong><span>پایبندی برنامه</span>
+          <ProgressRing value={adherence ?? 0} className="overview-ring">
+            <strong>{new Intl.NumberFormat(LOCALE).format(adherence ?? 0)}٪</strong><span>پایبندی برنامه</span>
           </ProgressRing>
           {timer ? <div className="timer-panel" role="timer" aria-live="off">
             <div className="timer-title">
@@ -476,7 +470,6 @@ export function PracticeWorkspace({ userId, role, growth = false }: { userId: st
         <div className="secondary-grid">
           <section className="journal-section secondary-focus"><CrosshairIcon /><div><h2>تمرکز این هفته</h2><p>{snapshot.weeklyFocus || 'مدرس هنوز اولویت تمرین این هفته را مشخص نکرده است.'}</p></div></section>
           <TeachingSummary role={role} />
-          <section className="journal-section secondary-goals"><Target size={22} /><div><h2>هدف‌های ماهانه</h2><p>هنوز هدفی برای این ماه تعیین نشده است.</p></div></section>
         </div>
         <PracticeDialogs
           userId={userId} date={date} editor={editor} logTarget={logTarget} missedOpen={missedOpen}
@@ -773,21 +766,14 @@ function InstructorWorkspace({ userId, date, onDateChange, snapshot, onReload, o
     catch (cause) { onError(cause instanceof Error ? cause.message : 'حذف انجام نشد.') }
     finally { setLibraryBusy(false) }
   }
-  const actual = snapshot.sessions.reduce((sum, row) => sum + row.duration_seconds, 0)
-  const planned = snapshot.items.reduce((sum, row) => sum + row.planned_seconds, 0)
-  const itemTotals = new Map<string, number>()
-  for (const session of snapshot.sessions) {
-    if (session.plan_item_id) itemTotals.set(session.plan_item_id, (itemTotals.get(session.plan_item_id) ?? 0) + session.duration_seconds)
-  }
-  const adherent = snapshot.items.reduce((sum, item) => sum + Math.min(item.planned_seconds, itemTotals.get(item.id) ?? 0), 0)
-  const adherence = planned ? Math.floor(adherent / planned * 100) : 0
+  const { actual, planned, adherence } = summarizePractice(snapshot.items, snapshot.sessions)
   const categoryTotals = new Map<PracticeCategory, number>()
   for (const session of snapshot.sessions) categoryTotals.set(session.category, (categoryTotals.get(session.category) ?? 0) + session.duration_seconds)
   return <div className="instructor-practice">
     <Card className="practice-overview instructor-overview">
       <label className="instructor-date">روز مشاهده <Input dir="ltr" type="date" value={date} max={tehranDate()} onChange={(event) => { if (event.target.value) onDateChange(event.target.value) }} /></label>
       <p className="eyebrow">گزارش روزانهٔ هنرجو</p><h2>{formatDuration(actual)} تمرین انجام‌شده</h2>
-      <p>{formatDuration(planned)} برنامه‌ریزی‌شده · {snapshot.items.length} تمرین · {new Intl.NumberFormat('fa-IR').format(adherence)}٪ پایبندی</p>
+      <p>{formatDuration(planned)} برنامه‌ریزی‌شده · {snapshot.items.length} تمرین · {new Intl.NumberFormat('fa-IR').format(adherence ?? 0)}٪ پایبندی</p>
     </Card>
     <div className="category-summary instructor-category-summary">{categoryOrder.map((category) => <div key={category}><span>{categoryLabels[category]}</span><strong>{formatDuration(categoryTotals.get(category) ?? 0)}</strong></div>)}</div>
     <Card className="instructor-focus"><div><p className="eyebrow">اولویت این هفته</p>{snapshot.weeklyFocus && <p className="feedback-meta">اولویت منتشرشده · {snapshot.weeklyFocus}</p>}<Textarea value={focus} onChange={(event) => setFocus(event.target.value)} maxLength={1000} rows={2} placeholder="یک نکتهٔ فنی برای تمرین هنرجو…" /></div><Button disabled={focusBusy} onClick={() => void saveFocus()}>{focusBusy ? 'در حال ذخیره…' : 'ذخیرهٔ تمرکز'}</Button></Card>

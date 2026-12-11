@@ -1,5 +1,5 @@
 import { BookOpen, CalendarDays, ChartNoAxesCombined, House } from 'lucide-react'
-import { useLayoutEffect, useRef } from 'react'
+import { lazy, Suspense, useLayoutEffect, useRef } from 'react'
 import type { CSSProperties } from 'react'
 import { Link, Navigate, Route, Routes, useLocation } from 'react-router-dom'
 import { Lessons, MistakeBank } from './feedback'
@@ -7,6 +7,8 @@ import { PracticeWorkspace } from './practice'
 import { APP_SUBTITLE, LOCALE, TIME_ZONE } from './config'
 import type { Profile, Role } from './database'
 import { AccountMenu, BrandMark, Ornament, Wordmark } from './ui'
+
+const Growth = lazy(() => import('./growth'))
 
 const roleLabels = { student: 'هنرجو', instructor: 'مدرس' }
 
@@ -83,7 +85,7 @@ export function Journal({ profile, busy, error, onSignOut }: {
         <div className="journal-page" key={pathname}>
           <Routes>
             <Route index element={<JournalHome role={profile.role} userId={profile.id} name={profile.display_name} />} />
-            <Route path="/growth" element={<PracticeWorkspace userId={profile.id} role={profile.role} growth />} />
+            <Route path="/growth" element={<Suspense fallback={<p className="practice-loading" role="status">در حال بارگذاری…</p>}><Growth role={profile.role} userId={profile.id} /></Suspense>} />
             <Route path="/lessons" element={<Lessons role={profile.role} />} />
             <Route path="/journal" element={<MistakeBank role={profile.role} userId={profile.id} />} />
             <Route path="*" element={<Navigate to="/" replace />} />

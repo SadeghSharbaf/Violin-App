@@ -1,4 +1,4 @@
-# Crescendo · Phase 03
+# Crescendo · Phase 04
 
 Crescendo is a private Persian violin practice journal for Sadegh and instructor Mahdi Azizi. The React frontend builds to static files. Supabase provides authentication, PostgreSQL, and database authorization.
 
@@ -72,3 +72,31 @@ Active instructors can manage lesson drafts, publish evaluations, assign correct
 6. As student, start corrective work and request review. As instructor, return one request and confirm another. Confirm the mistake leaves the active dashboard when resolved. Reopen after recurrence and confirm the timeline retains the earlier resolution.
 7. With student, instructor, anonymous, inactive, and unprovisioned sessions, verify grants and RLS directly through the Data API. Check denied draft reads, student score/resolution/ownership writes, and instructor practice log mutations.
 8. Verify Persian dates, desktop and narrow mobile RTL layouts, modal keyboard focus, the current weekly priority on home, and direct hash links to classes and the Mistake Bank.
+
+## Phase 04 · Growth and monthly goals
+
+Open **روند رشد** for the week, Persian month, or current and two preceding Persian months. The week begins on Saturday in Tehran. The overview shows actual practice, plan adherence, and the most recent finalized score in the selected period. Expanded reports add category totals, score history, mistake recurrence and confirmed resolutions, monthly goal outcomes, and the existing practice-log editor.
+
+Practice analytics use Phase 02 plans, active plan items, and recorded sessions. Home and growth share the item-level adherence rule. A session must link to the planned item on its practice date and credit is capped at that item's planned duration. Unplanned practice counts toward actual time. Practice-day averages use days with recorded practice. Reports reflect intentional corrections to session logs. Phase 04 prevents client writes to past plans and does not reconstruct missing history. Evaluation reports use completed lessons only. Mistake status totals describe current states, while recurrence streaks and confirmed resolution events are limited to the selected report period.
+
+In the Supabase SQL Editor, after applying Phases 01–03, run `supabase/migrations/202612110004_growth_goals.sql` once before serving the Phase 04 frontend. This adds monthly goals and protects historic plans. Goals have a maximum of two concurrent active slots per Persian month. The database calendar covers goal dates from Nowruz 2020 up to Nowruz 2101. Instructors edit drafts, publish goals with success criteria, and record final outcomes. Students can suggest goals and request review. Student suggestions and published history remain available to their authors, and instructor drafts are private. Numeric goal progress measures logged time in the selected category and date span. It does not confirm achievement.
+
+### Finish official Liquid Glass setup
+
+The inspected workspace has React 19.3.1 and Tailwind 4.3.5. Phase 04 supplies the Vite and TypeScript `@/` aliases and shadcn registry configuration. The official GlassTabs component also requires `@ui-sdk/core` and `@ui-sdk/react`, neither of which was installed during source editing. From the repository root, run the pinned upstream registry command manually:
+
+```sh
+pnpm dlx shadcn@4.24.1 add https://liquidglass.onemorethink.dev/r/tabs.json
+```
+
+Include the registry files under `src/components/liquid-glass/` and the real package and pnpm lockfile updates produced by the CLI before deploying. The period selector discovers the official `glass-tabs.tsx` source at build time from that directory. The native radio group covers uninstalled source and reduced motion. The official component provides its own CSS fallback without WebGL2. The bottom navigation keeps four hash links, as the upstream documentation specifies links for page navigation. The existing shared React controls and Crescendo CSS tokens remain the structural UI foundation. [Official GlassTabs documentation](https://liquidglass.onemorethink.dev/docs/tabs.md)
+
+### Manual verification
+
+1. Confirm a week crossing a Gregorian month, a Persian month boundary, and the three-month view filter practice and scores correctly in Tehran.
+2. Compare planned time, recorded time, category totals, and adherence with daily records. Verify an unplanned or overrun exercise cannot raise adherence beyond its linked item. Verify a planned day with no practice shows zero adherence and a period with no plan shows no percentage.
+3. Edit today's plan and an old practice log separately. Confirm today's edits leave past plans unchanged, past plan writes are denied, and correcting a session updates the matching report.
+4. Verify zero-valued finalized scores, exclusion of draft and canceled lessons, distinct confirmed resolutions, and corrective durations from associated sessions only.
+5. Suggest a goal as the student, edit and publish it as the instructor, then request review as the student and record a final outcome as the instructor. Confirm a third concurrent active goal is rejected and historical outcomes remain readable.
+6. Verify anonymous and inactive reads fail, students cannot publish goals or record outcomes, and instructors cannot mutate student sessions.
+7. Verify narrow RTL layout and keyboard selection with the native controls and official GlassTabs after setup. Cover browsers with and without WebGL2 and reduced-motion mode. Run the normal pnpm production build and check hash navigation through the existing GitHub Pages workflow.
