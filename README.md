@@ -146,3 +146,40 @@ For database backups, the project owner should open **Database → Backups** in 
 3. Disconnect with a timer open, choose finish, reload, reconnect and retry. Confirm the original duration and timestamp are written once. Repeat with failed storage and an already-saved session. Check that offline sign-in and private-data access give clear states.
 4. Sign in as each authorized role and check the JSON and all CSV options. Use an instructor draft and text beginning with a spreadsheet formula to confirm safe handling. Verify that anonymous, inactive, and unprovisioned sessions are denied and that student and instructor write boundaries hold in the deployed database.
 5. Check 320, 375, 390 and 430 px, tablet and desktop. Test Persian labels, keyboard focus and the account/download dialog, safe areas, alerts, reduced motion and a browser without WebGL2. Verify the supported and fallback GlassTabs render paths.
+
+## Communication, instructor tasks and exercise analytics
+
+The existing **کلاس‌ها** route now contains **جلسه‌ها، گفتگو، پرسش و پاسخ، یادداشت‌های استاد** and **تمرین‌های اختصاصی**. There are still four main navigation destinations.
+
+- **گفتگو:** Send private messages of up to 5,000 characters to the other account. Load older messages from the top of the conversation. Sent messages remain in Supabase and recipient receipts show when they were read.
+- **پرسش و پاسخ:** Either participant can start a thread and reply. Optionally reference a finalized lesson, a library exercise, or a mistake. The instructor can mark a thread answered or closed. The student can reopen an answered thread. Closed threads remain readable.
+- **یادداشت‌های استاد:** Instructors may edit drafts, publish them to the student, and archive published notes. Archived published content remains readable. Existing finalized lesson notes and criticisms stay with their lessons, corrective instructions stay in the Mistake Bank, and weekly focus and recommendations stay in the practice view. Exercise descriptions are available from the Classes library disclosure.
+- **تمرین‌های اختصاصی:** The instructor assigns a task and can attach an existing library or corrective exercise. The student starts it and submits a completion note. The instructor can approve it, request revisions, or cancel it. Terminal tasks may be archived, with their timeline retained. Titles, instructions, due dates and estimates can be edited before completion or cancellation. The original exercise and mistake links are fixed at assignment to preserve attribution. Library exercises referenced by notes, questions or tasks are protected against deletion by foreign keys.
+- Use **افزودن به برنامهٔ امروز** from a task to copy its linked exercise into the student's existing plan. Repeating the operation reuses its active plan item. Personal plan changes do not modify the source exercise. Timer and manual logs inherit the task and mistake links from the plan item. Archived plan items and retained practice logs keep their links. Practice does not complete the task or resolve the mistake. A library exercise with no estimate uses a 10-minute personal plan entry, which the student can adjust.
+- The Classes badge combines unread chat, Q&A, published notes, and task events including review feedback. The app polls in a visible tab every eight seconds and refreshes on focus and reconnection. There is no Realtime publication for these tables in the checked-in migrations. This means a new assignment is visible automatically on the next foreground poll. There are no push notifications.
+
+### Exercise analytics
+
+Use the chart selector inside **روند رشد** to switch between total practice, a category, and an individual exercise. Exercise charts compare recorded and planned time when a plan exists. Exercise identity uses the assignment or personal exercise ID where available. Older entries without a stable ID are grouped by category and title. Durations come from saved practice sessions. Open **هفته** for daily distribution and choose the current or a completed week. Average minutes per calendar day uses total seconds divided by 60 and then by the number of included calendar days. Tehran weeks start Saturday. Completed weeks use seven days and the current week includes Saturday through today. Zero-practice days count, and future days and pending timer finishes do not. The separate active-day average is labeled accordingly.
+
+### Back up and apply the additive migration
+
+1. Before opening the production SQL Editor, take and retain an owner database backup. Use the existing **Database → Backups** guidance above or the documented Supabase logical backup procedure. Verify the backup can be restored in a separate project.
+2. Verify the migration order below. In an existing database, skip each migration already recorded as applied. In staging, paste the corrected 005 file into **SQL Editor → New query** and run it once over the Phase 04 schema. Run the checklist below with both roles.
+   1. `202612060001_authorized_profiles.sql`
+   2. `202612090002_daily_practice.sql`
+   3. `202612110003_teaching_feedback.sql`
+   4. `202612110004_growth_goals.sql`
+   5. `202612130005_communication_tasks.sql`
+3. After successful staging verification, run the same file once in the backed-up production project. Then publish the matching frontend through the existing GitHub Pages workflow. The new migration creates six communication and task tables and adds nullable task links to three existing practice tables. It contains no drops, truncation, historical backfill, or data deletion. It leaves prior migrations and profile UUIDs intact.
+
+### Security and manual verification
+
+- RLS limits reads to active authorized participants. Tables grant client read access only. Scoped functions derive identities from the active pair and handle writes, transitions and recipient receipts. Students cannot publish instructor notes, change task instructions or approve task completion. Instructors retain read-only access to student practice logs.
+- With both roles, send and read messages, reconnect, paginate, and confirm receipts and unread badges. Create threads in both directions, answer, reopen and close them. Confirm drafts are invisible to the student, and published and archived notes render with their intended links.
+- Assign an existing library exercise and a corrective exercise to separate tasks. Verify the student sees assignments without reloading. Submit, request revision, resubmit, approve, cancel and archive as applicable. Retry submission or creation after a connection failure and check for duplicate records.
+- Before visiting the practice dashboard on a Tehran day with no plan, add a task exercise. Try from two tabs at once. Expect one plan with the three default exercises and one active item per task. Check that an existing custom plan stays intact.
+- Edit the assignment's general fields, then verify the API rejects attempts to change or remove its exercise, corrective exercise, or mistake links. Check that library edits leave the stored assignment snapshot intact.
+- Edit a task plan item's duration, log manually, complete a timer, and archive the item. Check that history retains task and mistake references. Try changing the linked exercise or moving a task-linked record to another plan item. Confirm the API rejects both. Submit a session with a mismatched or unavailable timer and check that it is rejected. Retry a completed timer and confirm just one session exists.
+- Check completed and current weeks across a Tehran Saturday boundary. Compare raw logs with all totals, zero-practice days, and the exercise planned/actual chart. Verify unlinked and renamed legacy exercises are grouped as documented.
+- In staging, compare counts and sample rows from the pre-migration backup. Test anonymous and inactive reads, another participant's receipt writes, student task approval, and instructor practice writes. Then check typing, production build, keyboard navigation, and narrow RTL layout.

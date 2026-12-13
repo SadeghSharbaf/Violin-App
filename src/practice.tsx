@@ -4,6 +4,7 @@ import {
 } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { FormEvent, ReactNode } from 'react'
+import { Link } from 'react-router-dom'
 import { client } from './auth'
 import { TeachingSummary } from './teaching-summary'
 import { summarizePractice } from './practice-metrics'
@@ -84,7 +85,7 @@ export function PracticeWorkspace({ userId, role, growth = false, onHistoryChang
       let result = await loadPractice(userId, role, date)
       if (request !== snapshotRequest.current) return false
       if (role === 'student' && !result.plan && date === tehranDate()) {
-        await ensureDailyPlan(userId, date, true)
+        await ensureDailyPlan(userId, date)
         if (request !== snapshotRequest.current) return false
         result = await loadPractice(userId, role, date)
       }
@@ -305,7 +306,7 @@ export function PracticeWorkspace({ userId, role, growth = false, onHistoryChang
     const category = String(form.get('category')) as PracticeCategory
     const exerciseId = String(form.get('exercise_id') ?? '') || null
     await perform(async () => {
-      const currentPlan = currentSnapshot.plan ?? await ensureDailyPlan(userId, date, date === tehranDate())
+      const currentPlan = currentSnapshot.plan ?? await ensureDailyPlan(userId, date)
       const position = editedItem?.position ?? currentSnapshot.items.length
       await savePlanItem(currentPlan.id, userId, {
         id: editor?.id, title, category, planned_seconds: duration * 60,
@@ -497,6 +498,7 @@ export function PracticeWorkspace({ userId, role, growth = false, onHistoryChang
               <div className="exercise-details">
                 <div className="exercise-title"><h3>{item.title}</h3><Badge>{categoryLabels[item.category]}</Badge></div>
                 {item.description && <p>{item.description}</p>}
+                {item.task_id && <Link className="feedback-meta" to={`/lessons?view=tasks&task=${item.task_id}`}>مشاهدهٔ تکلیف</Link>}
                 <div className="exercise-progress"><Progress value={percent} label={`پیشرفت ${item.title}`} /><small>{formatDuration(completed)} از {formatDuration(item.planned_seconds)}</small><span className="completion-label">{completed >= item.planned_seconds ? 'تکمیل‌شده' : completed ? 'در حال تکمیل' : 'شروع‌نشده'}</span></div>
               </div>
               <div className="exercise-tools">
@@ -583,11 +585,13 @@ function PracticeDialogs(props: {
 }) {
   const { editor, logTarget, missedOpen, exerciseOpen, manualOpen, snapshot } = props
   const ownExercise = editor?.id ? snapshot.personalExercises.find((exercise) => exercise.id === editor.id) : null
+  const taskPlanItem = snapshot.items.some((item) => item.id === editor?.id && item.task_id !== null)
+  const taskLog = Boolean(logTarget?.task_id || editor?.session?.task_id)
   return <>
     <Dialog title={editor?.id ? 'ویرایش تمرین روزانه' : 'افزودن تمرین به برنامه'} open={Boolean(editor && !ownExercise && !editor.session)} onClose={props.onClose}>
       <form className="practice-form" onSubmit={props.onPlanSubmit}>
         <Field label="عنوان تمرین"><Input name="title" defaultValue={editor?.title} maxLength={120} required autoFocus /></Field>
-        {snapshot.personalExercises.length > 0 && <Field label="تمرین شخصی"><Select name="exercise_id" defaultValue={editor?.exerciseId ?? ''} onChange={(event) => {
+        {!taskPlanItem && snapshot.personalExercises.length > 0 && <Field label="تمرین شخصی"><Select name="exercise_id" defaultValue={editor?.exerciseId ?? ''} onChange={(event) => {
           const chosen = snapshot.personalExercises.find((exercise) => exercise.id === event.target.value)
           const form = event.currentTarget.form
           const title = form?.elements.namedItem('title')
@@ -605,7 +609,7 @@ function PracticeDialogs(props: {
     </Dialog>
     <Dialog title={editor?.session ? 'ویرایش ثبت تمرین' : 'ثبت دستی تمرین'} open={Boolean(logTarget || editor?.session || manualOpen)} onClose={props.onClose}>
       <form className="practice-form" onSubmit={props.onLogSubmit}>
-        {snapshot.personalExercises.length > 0 && <Field label="تمرین شخصی"><Select name="exercise_id" defaultValue={editor?.session?.exercise_id ?? logTarget?.exercise_id ?? ''} onChange={(event) => {
+        {!taskLog && snapshot.personalExercises.length > 0 && <Field label="تمرین شخصی"><Select name="exercise_id" defaultValue={editor?.session?.exercise_id ?? logTarget?.exercise_id ?? ''} onChange={(event) => {
           const chosen = snapshot.personalExercises.find((exercise) => exercise.id === event.target.value)
           const form = event.currentTarget.form
           const title = form?.elements.namedItem('title')
@@ -615,7 +619,7 @@ function PracticeDialogs(props: {
         }}><option value="">ثبت با عنوان دلخواه</option>{snapshot.personalExercises.map((exercise) => <option value={exercise.id} key={exercise.id}>{exercise.title}</option>)}</Select></Field>}
         <Field label="عنوان تمرین"><Input name="title" defaultValue={editor?.session?.title ?? logTarget?.title ?? ''} maxLength={120} required autoFocus /></Field>
         <Field label="دسته‌بندی"><CategorySelect value={editor?.session?.category ?? logTarget?.category} /></Field>
-        <Field label="تاریخ تمرین"><Input dir="ltr" name="date" type="date" max={tehranDate()} defaultValue={editor?.session?.practiced_at ? tehranDate(new Date(editor.session.practiced_at)) : props.date} required /></Field>
+        <Field label="تاریخ تمرین"><Input dir="ltr" name="date" type="date" max={tehranDate()} readOnly={taskLog} defaultValue={editor?.session?.practiced_at ? tehranDate(new Date(editor.session.practiced_at)) : props.date} required /></Field>
         <Field label="زمان تمرین · دقیقه"><Input name="duration" type="number" min="1" max="1440" defaultValue={editor?.session ? Math.max(1, Math.round(editor.session.duration_seconds / 60)) : ''} required inputMode="numeric" /></Field>
         <Field label="ارزیابی شخصی · اختیاری"><Select name="assessment" defaultValue={editor?.session?.self_assessment ?? ''}><option value="">بدون ارزیابی</option>{[1, 2, 3, 4, 5].map((score) => <option value={score} key={score}>{new Intl.NumberFormat('fa-IR').format(score)} از ۵</option>)}</Select></Field>
         <Field label="یادداشت · اختیاری"><Textarea name="notes" rows={2} maxLength={2000} defaultValue={editor?.session?.notes ?? ''} /></Field>

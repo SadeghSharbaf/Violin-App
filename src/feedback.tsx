@@ -171,7 +171,7 @@ export function Lessons({ role }: { role: Role }) {
   const [params, setParams] = useSearchParams()
   const [edit, setEdit] = useState<WeeklyLesson | null | undefined>(undefined)
   const [notice, setNotice] = useState('')
-  const [opened, setOpened] = useState<string | null>(null)
+  const [opened, setOpened] = useState<string | null>(()=>params.get('lesson'))
   if (!data) return <LoadFeedback error={error} retry={refresh} />
   const instructor = role === 'instructor'
   const criticism = params.get('criticism') === '1'

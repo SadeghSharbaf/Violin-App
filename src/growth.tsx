@@ -3,10 +3,10 @@ import type { FormEvent, ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { LOCALE } from './config'
 import type { GoalAction, GoalStatus, MonthlyGoal, PracticeCategory, Role } from './database'
-import { actOnGoal, dateLabel, growthRange, growthStudent, loadGrowth, loadMistakeGrowth, periodLabels, practiceBars, saveGoal } from './growth-data'
+import { actOnGoal, dateLabel, exerciseSeries, growthRange, growthStudent, loadGrowth, loadMistakeGrowth, periodLabels, practiceBars, saveGoal } from './growth-data'
 import type { GoalDraft, Period } from './growth-data'
 import { GrowthPeriods } from './growth-periods'
-import { categoryLabels, formatDuration } from './practice-data'
+import { categoryLabels, formatDuration, tehranDate } from './practice-data'
 import { PracticeWorkspace } from './practice'
 import { Badge, Button, Card, Dialog, Input, Select, Textarea } from './ui'
 
@@ -29,13 +29,16 @@ function Field({ label, children }: { label: string; children: ReactNode }) {
   return <label className="practice-field"><span>{label}</span>{children}</label>
 }
 
-function Bars({ title, values, max }: { title: string; values: { key: string; label: string; value: number; text: string }[]; max: number }) {
+function Bars({ title, values, max }: { title: string; values: { key: string; label: string; value: number; text: string; planned?:number }[]; max: number }) {
   return <figure className="growth-chart">
     <figcaption>{title}</figcaption>
     <ol style={{ gridTemplateColumns: 'repeat(' + values.length + ', minmax(0, 1fr))' }}>
       {values.map((entry) => <li key={entry.key} title={entry.label + ' · ' + entry.text}>
         <span className="sr-only">{entry.label}، {entry.text}</span>
-        <span className="growth-bar" aria-hidden="true"><span style={{ height: Math.max(0,entry.value / max * 100) + '%' }} /></span>
+        <span className="growth-bar" aria-hidden="true">
+          <span style={{ height: Math.max(0,entry.value / max * 100) + '%' }} />
+          {entry.planned!==undefined&&<span className="planned-bar" style={{height:entry.planned/max*100+'%'}}/>}
+        </span>
         <small aria-hidden="true">{entry.label}</small>
       </li>)}
     </ol>
@@ -44,6 +47,55 @@ function Bars({ title, values, max }: { title: string; values: { key: string; la
       <ul className="growth-list">{values.map((entry) => <li key={entry.key}>{entry.label} · {entry.text}</li>)}</ul>
     </details>
   </figure>
+}
+
+
+function PracticeChart({data,range,period}:{data:Data;range:Range;period:Period}) {
+  const [mode,setMode]=useState<'all'|'category'|'exercise'>('all')
+  const [category,setCategory]=useState<PracticeCategory>('bowing')
+  const [exercise,setExercise]=useState('')
+  const [granularity,setGranularity]=useState<'daily'|'weekly'>('weekly')
+  const groups=exerciseSeries(data)
+  const selected=groups.find(group=>group.key===exercise)??groups[0]
+  let totals=data.dayTotals
+  if(mode==='category'){
+    totals=new Map<string,number>()
+    for(const row of data.sessions)if(row.category===category){
+      const recorded=tehranDate(new Date(row.practiced_at))
+      totals.set(recorded,(totals.get(recorded)??0)+row.duration_seconds)
+    }
+  } else if(mode==='exercise')totals=selected?.actual??new Map()
+  const daily=period==='week'||(mode==='exercise'&&granularity==='daily'&&period!=='quarter')||mode==='category'&&period==='month'
+  const planned=mode==='exercise'&&selected?.planned.size?practiceBars(range,selected.planned,period,daily):[]
+  const perBucket=new Map(planned.map(row=>[row.day,row.seconds]))
+  const bars=practiceBars(range,totals,period,daily)
+  const maximum=Math.max(1,...bars.map(row=>row.seconds),...planned.map(row=>row.seconds))
+  const actualCount=totals.size
+  return <>
+    <div className="feedback-pair growth-chart-controls">
+      <Field label="نمای نمودار"><Select value={mode} onChange={(event)=>{
+        const value=event.target.value
+        if(value==='all'||value==='category'||value==='exercise')setMode(value)
+      }}><option value="all">همهٔ تمرین‌ها</option><option value="category">دستهٔ تمرین</option><option value="exercise">تمرین مشخص و مقایسه با برنامه</option></Select></Field>
+      {mode==='category'&&<Field label="دسته"><Select value={category} onChange={(event)=>{
+        const name=categoryList.find(item=>item===event.target.value)
+        if(name)setCategory(name)
+      }}>{categoryList.map(name=><option key={name} value={name}>{categoryLabels[name]}</option>)}</Select></Field>}
+      {mode==='exercise'&&groups.length>0&&<Field label="تمرین"><Select value={selected?.key??''} onChange={(event)=>setExercise(event.target.value)}>
+        {groups.map(group=><option key={group.key} value={group.key}>{group.title} · {categoryLabels[group.category]}</option>)}
+      </Select></Field>}
+      {mode==='exercise'&&period==='month'&&<Field label="فاصلهٔ زمانی"><Select value={granularity} onChange={(event)=>setGranularity(event.target.value==='daily'?'daily':'weekly')}>
+        <option value="daily">روزانه</option><option value="weekly">هفت‌روزه</option>
+      </Select></Field>}
+    </div>
+    {mode==='exercise'&&selected&&<p className="feedback-meta">{number.format(actualCount)} روز با ثبت این تمرین در بازه</p>}
+    {planned.length>0&&<p className="feedback-meta">کهربایی: زمان واقعی · عاجی: زمان برنامه</p>}
+    {actualCount||planned.length?<Bars title={daily?'مدت تمرین روزانه':'مدت تمرین در هر گروه هفت‌روزه'} max={maximum} values={bars.map((bar)=>{
+      const expected=perBucket.get(bar.day)
+      return {key:bar.day,label:dateLabel(bar.day),value:bar.seconds,planned:expected,
+        text:formatDuration(bar.seconds)+(expected===undefined?'':' واقعی · '+formatDuration(expected)+' برنامه')}
+    })}/>:<p className="feedback-meta">برای این انتخاب تمرینی در بازه ثبت نشده است.</p>}
+  </>
 }
 
 function PracticeReport({ data }: { data: Data }) {
@@ -196,14 +248,15 @@ function GoalEntry({ goal, data, role, edit, refresh }: { goal: MonthlyGoal; dat
 
 export default function Growth({ role, userId }: { role: Role; userId: string }) {
   const [period,setPeriod] = useState<Period>('month')
+  const [weeksAgo,setWeeksAgo]=useState(0)
   const [version,setVersion] = useState(0)
   const [report,setReport] = useState<{ key: string; student?: string; data?: Data; error?: string }>()
   const [editor,setEditor] = useState<MonthlyGoal | null | undefined>(undefined)
-  const range = growthRange(period)
-  const key = [period,range.today,role,userId].join(':')
+  const range = growthRange(period,weeksAgo)
+  const key = [period,weeksAgo,range.today,role,userId].join(':')
   useEffect(() => {
     let current = true
-    const dates = growthRange(period)
+    const dates = growthRange(period,weeksAgo)
     void growthStudent(role,userId).then(async (student) => {
       const data = await loadGrowth(student,dates)
       if (current) setReport({ key, student, data })
@@ -211,31 +264,32 @@ export default function Growth({ role, userId }: { role: Role; userId: string })
       if (current) setReport({ key, error: cause instanceof Error ? cause.message : 'بارگذاری انجام نشد.' })
     })
     return () => { current = false }
-  },[key,period,role,userId,version])
+  },[key,period,weeksAgo,role,userId,version])
   const refresh = () => setVersion((value) => value+1)
   const result = report?.key === key ? report : undefined
   const data = result?.data
   const active = data?.goals.filter((goal) => goal.month_start === range.month && goal.status === 'active') ?? []
   const remaining = data?.goals.filter((goal) => !active.some((item) => item.id === goal.id)) ?? []
-  const bars = data ? practiceBars(range,data.dayTotals,period) : []
   const latest = data?.scores.at(-1)
   const goalEntry = (goal: MonthlyGoal) => data && <GoalEntry key={goal.id} goal={goal} data={data} role={role} edit={() => setEditor(goal)} refresh={refresh} />
   return <div className="growth-page">
     <header className="feedback-heading"><h1>روند رشد</h1><GrowthPeriods value={period} onValueChange={setPeriod} /></header>
+    {period==='week'&&<div className="growth-chart-controls"><Field label="هفتهٔ گزارش"><Select value={weeksAgo}
+      onChange={(event)=>setWeeksAgo(Number(event.target.value))}>
+      {Array.from({length:9},(_,index)=><option key={index} value={index}>{index===0?'هفتهٔ جاری':dateLabel(growthRange('week',index).from)}</option>)}
+    </Select></Field></div>}
     {result?.error && <Card className="feedback-card"><p className="error" role="alert">{result.error}</p><Button onClick={refresh}>تلاش دوباره</Button></Card>}
     {!data && !result?.error && <p className="practice-loading" role="status">در حال بارگذاری روند رشد…</p>}
     {data && <>
       <Card className="growth-content">
-        <div><h2>نمای کلی {periodLabels[period]}</h2><p className="feedback-meta">{dateLabel(range.from)} تا {dateLabel(range.today)}</p></div>
+        <div><h2>نمای کلی {periodLabels[period]}</h2><p className="feedback-meta">{dateLabel(range.from)} تا {dateLabel(range.through)}</p></div>
         <dl className="growth-metrics">
           <div><dt>تمرین واقعی</dt><dd>{formatDuration(data.metrics.actual)}</dd></div>
           <div><dt>پایبندی به برنامه</dt><dd>{data.metrics.adherence === null ? '—' : number.format(data.metrics.adherence) + '٪'}</dd></div>
+          {period==='week'&&<div><dt>میانگین روزانهٔ هفته</dt><dd>{number.format(data.metrics.actual / 60 / range.days)} دقیقه</dd></div>}
           <div><dt>آخرین امتیاز در بازه</dt><dd>{latest?.score != null ? number.format(latest.score) + ' از ۱۰' : '—'}</dd></div>
         </dl>
-        {data.dayTotals.size ? <Bars title={period === 'week' ? 'مدت تمرین روزانه' : 'مدت تمرین در هر گروه هفت‌روزه'}
-          max={Math.max(1,...bars.map((bar) => bar.seconds))} values={bars.map((bar) => ({
-            key: bar.day, label: dateLabel(bar.day), value: bar.seconds, text: formatDuration(bar.seconds),
-          }))} /> : <p className="feedback-meta">در این بازه تمرینی ثبت نشده است.</p>}
+        <PracticeChart data={data} range={range} period={period}/>
       </Card>
       <Card className="growth-content">
         <div className="feedback-heading"><h2>هدف‌های فعال این ماه</h2><Button className="button-outline" onClick={() => setEditor(null)}>

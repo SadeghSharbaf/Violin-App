@@ -400,6 +400,27 @@ body:has(.practice-dialog[open]) { overflow: hidden; }
 .app-status .button, .pending-finish .button { min-block-size: 2.75rem; }
 .pending-finish { grid-column: 1 / -1; padding: .65rem; background: var(--espresso); border: 1px solid var(--color-warm-border); border-radius: .75rem; }
 .nav-link:focus-visible { outline-offset: -3px; }
+
+.communication-hub { display: grid; gap: .85rem; max-inline-size: 58rem; margin-inline: auto; padding-block-start: 1.15rem; }
+.communication-tabs, .growth-chart-controls { display: flex; flex-wrap: wrap; align-items: center; gap: .45rem; }
+.communication-tabs .button { flex: 1 1 auto; min-block-size: 2.75rem; }
+.communication-tabs .button[aria-pressed="true"] { border-color: var(--glass-rim); background: var(--gold-fill); color: var(--espresso); }
+.communication-row { padding-block: .6rem; border-block-start: 1px solid var(--color-warm-border); overflow-wrap: anywhere; }
+.communication-row > .feedback-stack { margin-block-start: .65rem; }
+.communication-row > .button { max-inline-size: 100%; text-align: start; white-space: normal; }
+.communication-panel h2 { font-weight: 720; }
+.communication-text { white-space: pre-wrap; overflow-wrap: anywhere; }
+.nav-link { position: relative; }
+.nav-link [data-slot="badge"].communication-dot { position: absolute; inset-block-start: .18rem; inset-inline-end: .12rem; min-inline-size: 1.25rem; padding: .12rem .25rem; background: var(--gold-fill); color: var(--espresso); font-size: .65rem; }
+.chat-log { display: flex; flex-direction: column; gap: .5rem; max-block-size: min(52dvh, 29rem); overflow: auto; overscroll-behavior: contain; }
+.chat-log article { max-inline-size: min(86%, 34rem); padding: .6rem .8rem; border-radius: .85rem; background: var(--espresso); overflow-wrap: anywhere; }
+.chat-log .chat-own { align-self: flex-start; background: #523322; }
+.chat-log .chat-peer { align-self: flex-end; }
+.chat-log small { color: var(--color-muted-ink); font-size: .75rem; }
+.growth-chart-controls > label { flex: 1 1 11rem; min-inline-size: 0; }
+.growth-bar > .planned-bar { background: #e6c6a7; }
+.growth-bar:has(.planned-bar) { gap: .16rem; }
+.growth-bar > span { flex: 1 1 auto; min-inline-size: 0; }
 @media (max-width: 38rem) {
   .growth-chart li:nth-child(even):not(:last-child) small { visibility: hidden; }
 }

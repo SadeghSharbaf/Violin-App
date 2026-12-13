@@ -23,6 +23,7 @@ export type StudentExercise = {
 export type DailyPlan = { id: string; student_id: string; practice_date: string; created_at: string }
 
 export type DailyPracticeItem = {
+  task_id: string | null
   id: string
   plan_id: string
   student_id: string
@@ -37,6 +38,7 @@ export type DailyPracticeItem = {
 }
 
 export type PracticeSession = {
+  task_id: string | null
   id: string
   student_id: string
   plan_item_id: string | null
@@ -53,6 +55,7 @@ export type PracticeSession = {
 }
 
 export type PracticeTimer = {
+  task_id: string | null
   id: string
   mistake_id: string | null
   student_id: string
@@ -149,9 +152,33 @@ export type MonthlyGoal = {
   reviewed_by: string | null; feedback: string; completed_at: string | null; created_at: string; updated_at: string; slot: number | null
 }
 
+
+type CommunicationPair = { student_id: string; instructor_id: string }
+export type RelatedContent = { lesson_id: string | null; exercise_id: string | null; mistake_id: string | null }
+export type DirectMessage = { id: string; sender_id: string; recipient_id: string; body: string; created_at: string; read_at: string | null }
+export type QuestionStatus = 'open' | 'answered' | 'closed'
+export type QuestionThread = CommunicationPair & RelatedContent & { id: string; author_id: string; subject: string; body: string; status: QuestionStatus; created_at: string; read_at: string | null }
+export type QuestionReply = { id: string; thread_id: string; author_id: string; body: string; created_at: string; read_at: string | null }
+export type InstructorNote = CommunicationPair & RelatedContent & { id: string; title: string; body: string; status: 'draft' | 'published' | 'archived'; created_at: string; updated_at: string; published_at: string | null; read_at: string | null }
+export type TaskStatus = 'assigned' | 'in_progress' | 'submitted' | 'needs_revision' | 'completed' | 'cancelled'
+export type InstructorTask = CommunicationPair & {
+  id: string; title: string; description: string; instructions: string; due_on: string | null; estimated_minutes: number | null
+  category: PracticeCategory | null; exercise_id: string | null; corrective_id: string | null; mistake_id: string | null
+  exercise_title: string | null; exercise_category: PracticeCategory | null; exercise_instructions: string | null; exercise_seconds: number | null
+  status: TaskStatus; submission: string; feedback: string; created_at: string; updated_at: string; archived_at: string | null
+}
+export type TaskEvent = { id: string; task_id: string; actor_id: string; action: TaskStatus | 'edited' | 'archived'; note: string; created_at: string; read_at: string | null }
+export type CommunicationCounts = { chat: number; questions: number; notes: number; tasks: number }
+
 export type Database = {
   public: {
     Tables: {
+      direct_messages: Table<DirectMessage, never, never>
+      question_threads: Table<QuestionThread, never, never>
+      question_replies: Table<QuestionReply, never, never>
+      instructor_notes: Table<InstructorNote, never, never>
+      instructor_tasks: Table<InstructorTask, never, never>
+      instructor_task_events: Table<TaskEvent, never, never>
       monthly_goals: Table<MonthlyGoal, never, never>
       weekly_lessons: Table<WeeklyLesson, never, never>
       mistakes: Table<Mistake, never, never>
@@ -178,6 +205,17 @@ export type Database = {
     }
     Views: Record<never, never>
     Functions: {
+      send_direct_message: { Args: { record_id: string; message_body: string }; Returns: undefined }
+      write_question: { Args: { record_id: string; thread_ref: string | null; subject_text: string; message_body: string; lesson_ref: string | null; exercise_ref: string | null; mistake_ref: string | null }; Returns: undefined }
+      set_question_status: { Args: { target: string; next_status: QuestionStatus }; Returns: undefined }
+      save_instructor_note: { Args: { target: string; version_at: string | null; operation: 'draft' | 'publish' | 'archive'; title_text: string; message_body: string; lesson_ref: string | null; exercise_ref: string | null; mistake_ref: string | null }; Returns: undefined }
+      save_instructor_task: { Args: { target: string; version_at: string | null; title_text: string; description_text: string; instructions_text: string; due_date: string | null; minutes: number | null; category_value: PracticeCategory | null; exercise_ref: string | null; corrective_ref: string | null; mistake_ref: string | null }; Returns: undefined }
+      act_on_instructor_task: { Args: { target: string; version_at: string; next_status: TaskStatus | 'archived'; message_body: string }; Returns: undefined }
+      add_task_practice: { Args: { target: string }; Returns: string }
+      ensure_today_practice_plan: { Args: { expected_date: string }; Returns: string }
+      read_communication: { Args: { section: keyof CommunicationCounts; ids: string[] }; Returns: undefined }
+      communication_unread: { Args: Record<never,never>; Returns: CommunicationCounts[] }
+
       save_monthly_goal: { Args: {
         goal_id: string | null; expected_version: string | null; goal_title: string; detail: string; goal_category: PracticeCategory
         starts: string; ends: string; success_criteria: string; minutes: number | null

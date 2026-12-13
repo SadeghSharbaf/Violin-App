@@ -105,27 +105,14 @@ function emptySnapshot(): PracticeSnapshot {
   return { plan: null, items: [], sessions: [], timer: null, personalExercises: [], instructorExercises: [], weeklyPlan: null, weeklyFocus: '', weeklyItems: [], missedDays: [] }
 }
 
-export async function ensureDailyPlan(studentId: string, date: string, includeDefaults = true) {
+export async function ensureDailyPlan(studentId: string, date: string) {
   if (!client) throw new Error('اتصال به دفتر برقرار نیست.')
-  const created = await client.from('daily_practice_plans').insert({ student_id: studentId, practice_date: date }).select().single()
-  if (created.error) {
-    const existing = await client.from('daily_practice_plans').select().eq('student_id', studentId).eq('practice_date', date).maybeSingle()
-    if (existing.data) return existing.data
-    throw new Error('ایجاد برنامهٔ امروز انجام نشد.')
-  }
-  const defaults: { title: string; category: PracticeCategory; planned_seconds: number; position: number }[] = includeDefaults ? [
-    { title: 'تمرین تاچ', category: 'touch', planned_seconds: 600, position: 0 },
-    { title: 'تمرین تمرکزی', category: 'general', planned_seconds: 1200, position: 1 },
-    { title: 'نواختن با ملودی', category: 'general', planned_seconds: 600, position: 2 },
-  ] : []
-  const inserted = defaults.length
-    ? await client.from('daily_practice_items').insert(defaults.map((item) => ({ ...item, plan_id: created.data.id, student_id: studentId })))
-    : { error: null }
-  if (inserted.error) {
-    await client.from('daily_practice_plans').delete().eq('id', created.data.id)
-    throw new Error('ساخت برنامهٔ آغازین انجام نشد.')
-  }
-  return created.data
+  const created = await client.rpc('ensure_today_practice_plan', { expected_date: date })
+  if (created.error || !created.data) throw new Error('ایجاد برنامهٔ امروز انجام نشد.')
+  const plan = await client.from('daily_practice_plans').select()
+    .eq('id', created.data).eq('student_id', studentId).single()
+  if (plan.error || !plan.data) throw new Error('برنامهٔ امروز پیدا نشد.')
+  return plan.data
 }
 
 export async function savePlanItem(planId: string, studentId: string, input: {
@@ -188,7 +175,7 @@ export async function finishTimer(timer: PracticeTimer, duration: number, finish
     practiced_at: finishedAt, self_assessment: null, notes: '',
   }
   const { error: saveError } = await client.from('practice_sessions').insert(session)
-  if (saveError && (saveError.code !== '23505' || !(await hasFinishedTimer(timer.student_id, timer.id)))) {
+  if (saveError && !(await hasFinishedTimer(timer.student_id, timer.id))) {
     throw new Error('ثبت زمان تمرین انجام نشد.')
   }
   const { error: removeError } = await client.from('practice_timers').delete().eq('id', timer.id)

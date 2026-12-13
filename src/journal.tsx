@@ -4,12 +4,13 @@ import type { CSSProperties } from 'react'
 import { Link, Navigate, Route, Routes, useLocation } from 'react-router-dom'
 import { PracticeWorkspace } from './practice'
 import { LoadBoundary } from './load-boundary'
+import { unread, useCommunication } from './communication-data'
 import { APP_SUBTITLE, LOCALE, TIME_ZONE } from './config'
 import type { Profile, Role } from './database'
-import { AccountMenu, BrandMark, Ornament, Wordmark } from './ui'
+import { AccountMenu, Badge, BrandMark, Ornament, Wordmark } from './ui'
 
 const Growth = lazy(() => import('./growth'))
-const Lessons = lazy(() => import('./feedback').then((module) => ({ default: module.Lessons })))
+const ClassesHub=lazy(()=>import('./classes-hub'))
 const MistakeBank = lazy(() => import('./feedback').then((module) => ({ default: module.MistakeBank })))
 const DataExport = lazy(() => import('./data-export'))
 
@@ -33,7 +34,7 @@ function JournalHome({ role, userId, name }: { role: Role; userId: string; name:
   </>
 }
 
-function JournalNavigation({ pathname }: { pathname: string }) {
+function JournalNavigation({ pathname, unreadCount }: { pathname: string; unreadCount:number }) {
   const currentPath = pathname.replace(/\/+$/, '').toLowerCase() || '/'
   const activeIndex = destinations.findIndex(({ path }) => path === currentPath)
   // The lens starts on the right, and each leftward step is one tab wide.
@@ -47,6 +48,7 @@ function JournalNavigation({ pathname }: { pathname: string }) {
           <Link key={path} to={path} aria-current={index === activeIndex ? 'page' : undefined} className="nav-link">
             <Icon className="nav-icon" size={22} strokeWidth={1.7} aria-hidden="true" />
             <span>{label}</span>
+            {path==='/lessons'&&unreadCount>0&&<Badge className="communication-dot" aria-label="پیام یا تکلیف تازه">{new Intl.NumberFormat(LOCALE).format(unreadCount)}</Badge>}
           </Link>
         ))}
       </div>
@@ -61,6 +63,8 @@ export default function Journal({ profile, busy, error, onSignOut }: {
   onSignOut: () => void
 }) {
   const { pathname } = useLocation()
+  const {data:counts}=useCommunication(unread)
+  const unreadCount=counts?counts.chat+counts.questions+counts.notes+counts.tasks:0
   const [exportOpen, setExportOpen] = useState(false)
   const main = useRef<HTMLElement>(null)
   const previous = useRef(pathname)
@@ -91,14 +95,14 @@ export default function Journal({ profile, busy, error, onSignOut }: {
           <Routes>
             <Route index element={<JournalHome role={profile.role} userId={profile.id} name={profile.display_name} />} />
             <Route path="/growth" element={<Growth role={profile.role} userId={profile.id} />} />
-            <Route path="/lessons" element={<Lessons role={profile.role} />} />
+            <Route path="/lessons" element={<ClassesHub person={profile} counts={counts}/>} />
             <Route path="/journal" element={<MistakeBank role={profile.role} userId={profile.id} />} />
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>
           </Suspense></LoadBoundary>
         </div>
       </main>
-      <JournalNavigation pathname={pathname} />
+      <JournalNavigation pathname={pathname} unreadCount={unreadCount}/>
       {exportOpen && <LoadBoundary><Suspense fallback={<p className="sr-only" role="status">در حال آماده‌سازی…</p>}>
         <DataExport userId={profile.id} role={profile.role} close={() => setExportOpen(false)} />
       </Suspense></LoadBoundary>}
