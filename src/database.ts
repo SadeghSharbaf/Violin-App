@@ -186,6 +186,7 @@ export type Database = {
       mistake_observations: Table<MistakeObservation, never, never>
       mistake_events: Table<MistakeEvent, never, never>
       corrective_exercises: Table<CorrectiveExercise, never, never>
+      corrective_plan_items: Table<{ plan_item_id: string; student_id: string; corrective_id: string }, never, never>
       authorized_profiles: {
         Row: Profile
         Insert: Pick<Profile, 'id' | 'display_name' | 'role'> &

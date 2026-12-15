@@ -1,7 +1,7 @@
 import { ChartNoAxesColumnIncreasing, Clock3, Gauge, Target } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import type { FormEvent, ReactNode } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import { LOCALE, TIME_ZONE } from './config'
 import type { GoalAction, GoalStatus, MonthlyGoal, PracticeCategory, Role } from './database'
 import { actOnGoal, dateLabel, exerciseSeries, growthRange, growthStudent, loadGrowth, loadMistakeGrowth, periodLabels, practiceBars, saveGoal } from './growth-data'
@@ -21,9 +21,9 @@ const statuses: Record<GoalStatus,string> = {
 type Data = Awaited<ReturnType<typeof loadGrowth>>
 type Range = ReturnType<typeof growthRange>
 
-function Disclosure({ title, children }: { title: string; children: ReactNode }) {
-  const [open,setOpen] = useState(false)
-  return <details className="growth-disclosure" onToggle={(event) => setOpen(event.currentTarget.open)}>
+function Disclosure({ title, children, initiallyOpen = false }: { title: string; children: ReactNode; initiallyOpen?: boolean }) {
+  const [open,setOpen] = useState(initiallyOpen)
+  return <details className="growth-disclosure" open={open} onToggle={(event) => setOpen(event.currentTarget.open)}>
     <summary>{title}</summary>{open && <div className="feedback-stack">{children}</div>}
   </details>
 }
@@ -263,6 +263,7 @@ function GoalEntry({ goal, data, role, edit, refresh }: { goal: MonthlyGoal; dat
 }
 
 export default function Growth({ role, userId }: { role: Role; userId: string }) {
+  const [params] = useSearchParams()
   const [period,setPeriod] = useState<Period>('month')
   const [weeksAgo,setWeeksAgo]=useState(0)
   const [version,setVersion] = useState(0)
@@ -318,7 +319,7 @@ export default function Growth({ role, userId }: { role: Role; userId: string })
       <Disclosure title="تاریخچهٔ امتیاز مدرس"><ScoreReport data={data} /></Disclosure>
       {result?.student && <Disclosure title="گزارش اشتباه‌ها"><MistakeReport key={key} student={result.student} range={range} data={data} /></Disclosure>}
       <Disclosure title="پیش‌نویس‌ها و نتیجهٔ اهداف بازه">{remaining.length ? remaining.map(goalEntry) : <p>هدف دیگری در بازه وجود ندارد.</p>}</Disclosure>
-      <Disclosure title="سوابق و ویرایش ثبت تمرین"><PracticeWorkspace userId={userId} role={role} growth onHistoryChange={refresh} /></Disclosure>
+      <Disclosure title={role === 'instructor' ? 'سوابق تمرین هنرجو' : 'سوابق و ویرایش ثبت تمرین'} initiallyOpen={role === 'instructor' && params.get('history') === '1'}><PracticeWorkspace userId={userId} role={role} growth onHistoryChange={refresh} /></Disclosure>
     </>}
     {editor !== undefined && <GoalEditor goal={editor ?? undefined} range={range} role={role} close={() => setEditor(undefined)}
       saved={() => { setEditor(undefined); refresh() }} />}

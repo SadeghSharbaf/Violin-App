@@ -11,6 +11,7 @@ export type PracticeSnapshot = {
   sessions: PracticeSession[]
   timer: PracticeTimer | null
   personalExercises: StudentExercise[]
+  correctiveMistakes?: ReadonlyMap<string, string>
   instructorExercises: InstructorExercise[]
   weeklyPlan: InstructorWeeklyPlan | null
   weeklyFocus: string
@@ -80,24 +81,54 @@ export async function loadPractice(userId: string, role: 'student' | 'instructor
   const studentId = studentResult.data
   if (!studentId) return emptySnapshot()
 
-  const [planResult, sessionsResult, weeklyResult, missedResult, focusResult] = await Promise.all([
+  const db = client
+  const [personalExercises, correctionsResult, planResult, sessions, weeklyResult, missedResult, focusResult] = await Promise.all([
+    readPracticeRows<StudentExercise>((from, until) => db.from('student_exercises').select('*')
+      .eq('student_id', studentId).order('title').order('id').range(from, until)),
+    client.from('corrective_exercises').select('id,mistake_id').eq('student_id', studentId),
     client.from('daily_practice_plans').select('*').eq('student_id', studentId).eq('practice_date', date).maybeSingle(),
-    client.from('practice_sessions').select('*').eq('student_id', studentId).gte('practiced_at', dayStart).lt('practiced_at', nextStart).order('practiced_at', { ascending: false }),
+    readPracticeRows<PracticeSession>((from, until) => db.from('practice_sessions').select('*').eq('student_id', studentId)
+      .gte('practiced_at', dayStart).lt('practiced_at', nextStart).order('practiced_at', { ascending: false }).order('id').range(from, until)),
     client.from('instructor_weekly_plans').select('*').eq('student_id', studentId).eq('week_start', weekStart(date)).maybeSingle(),
     client.from('missed_practice_days').select('*').eq('student_id', studentId).eq('practice_date', date).maybeSingle(),
     client.from('instructor_weekly_plans').select('focus').eq('student_id', studentId).lte('week_start', weekStart(date)).neq('focus', '').order('week_start', { ascending: false }).limit(1).maybeSingle(),
   ])
-  if (planResult.error || sessionsResult.error || weeklyResult.error || missedResult.error || focusResult.error) throw new Error('بارگذاری دفتر هنرجو انجام نشد.')
+  if (planResult.error || weeklyResult.error || missedResult.error || focusResult.error || correctionsResult.error) throw new Error('بارگذاری دفتر هنرجو انجام نشد.')
   const [itemsResult, weeklyItemsResult] = await Promise.all([
-    planResult.data ? client.from('daily_practice_items').select('*').eq('plan_id', planResult.data.id).eq('is_active', true).order('position') : Promise.resolve({ data: [], error: null }),
+    planResult.data ? client.from('daily_practice_items').select('*').eq('plan_id', planResult.data.id).order('position') : Promise.resolve({ data: [], error: null }),
     weeklyResult.data ? client.from('instructor_weekly_plan_items').select('*').eq('plan_id', weeklyResult.data.id).order('position') : Promise.resolve({ data: [], error: null }),
   ])
   if (itemsResult.error || weeklyItemsResult.error) throw new Error('بارگذاری برنامه انجام نشد.')
+  const items = itemsResult.data ?? []
+  const links = items.length
+    ? await client.from('corrective_plan_items').select('plan_item_id,corrective_id').eq('student_id', studentId).in('plan_item_id', items.map((item) => item.id))
+    : { data: [], error: null }
+  if (links.error) throw new Error('پیوندهای اصلاحی بارگذاری نشدند.')
+  const mistakeByCorrection = new Map(correctionsResult.data?.map((row) => [row.id, row.mistake_id]))
+  const correctiveMistakes = new Map<string, string>()
+  for (const link of links.data ?? []) {
+    const mistake = mistakeByCorrection.get(link.corrective_id)
+    if (mistake) correctiveMistakes.set(link.plan_item_id, mistake)
+  }
   return {
-    plan: planResult.data, items: itemsResult.data ?? [], sessions: sessionsResult.data ?? [],
-    timer: null, personalExercises: [],
+    correctiveMistakes,
+    plan: planResult.data, items: itemsResult.data ?? [], sessions,
+    timer: null, personalExercises,
     instructorExercises: exercisesResult.data ?? [], weeklyPlan: weeklyResult.data, weeklyFocus: focusResult.data?.focus ?? '',
     weeklyItems: weeklyItemsResult.data ?? [], missedDays: missedResult.data ? [missedResult.data] : [],
+  }
+}
+
+export async function readPracticeRows<T>(read: (from: number, until: number) => PromiseLike<{
+  data: T[] | null; error: unknown
+}>) {
+  const rows: T[] = []
+  const size = 250
+  for (let from = 0; ; from += size) {
+    const { data, error } = await read(from, from + size - 1)
+    if (error || !data) throw new Error('بارگذاری دفتر هنرجو انجام نشد.')
+    rows.push(...data)
+    if (data.length < size) return rows
   }
 }
 

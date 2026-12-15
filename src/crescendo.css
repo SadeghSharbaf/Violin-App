@@ -634,3 +634,90 @@ body:has(.practice-dialog[open]) { overflow: hidden; }
 .overview-actions .jalali-field { flex: 0 1 auto; }
 .overview-actions .jalali-field:has(.jalali-editor) { flex-basis: 100%; max-inline-size: 24rem; }
 .growth-chart ol { overflow: clip; }
+/* Instructor home */
+.instructor-practice {
+  --teacher-forest: #356b3f;
+  --teacher-sage: #e9f0dd;
+  display: grid;
+  gap: .85rem;
+  max-inline-size: 58rem;
+  margin-inline: auto;
+}
+.instructor-practice > .surface, .instructor-management {
+  padding: clamp(.85rem, 3vw, 1.2rem);
+  background: var(--color-ivory);
+  color: var(--espresso);
+}
+.instructor-practice h2 {
+  display: flex;
+  align-items: center;
+  gap: .55rem;
+  font-size: clamp(1rem, 4.4vw, 1.26rem);
+  font-weight: 720;
+}
+.instructor-practice :is(h2, dt, .instructor-exercise-row, .instructor-quick-actions) svg {
+  inline-size: 1.25rem;
+  block-size: 1.25rem;
+  flex: none;
+  stroke-width: 1.7;
+}
+.instructor-practice :is(h2, dt) svg { color: var(--color-bronze); }
+.instructor-chart-status { min-block-size: 10rem; display: grid; place-items: center; color: var(--color-muted-ink); }
+.instructor-week-figure { display: grid; gap: .35rem; margin-block-start: .6rem; min-inline-size: 0; }
+.instructor-week-figure svg { display: block; inline-size: 100%; overflow: visible; }
+.instructor-chart-legend { display: flex; flex-wrap: wrap; gap: .25rem .85rem; font-size: .76rem; color: var(--color-muted-ink); }
+.instructor-chart-legend li { display: flex; align-items: center; gap: .3rem; }
+.instructor-chart-legend span { inline-size: .72rem; block-size: .58rem; border-radius: .2rem; background: var(--teacher-forest); }
+.instructor-chart-legend li:nth-child(2) span { block-size: .18rem; background: #a75b15; }
+.instructor-chart-legend li:nth-child(3) span { block-size: .18rem; background: #aa9c8a; }
+.instructor-week-labels {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  margin-inline-end: 7%;
+  text-align: center;
+  color: var(--color-muted-ink);
+  font-size: clamp(.57rem, 2.35vw, .85rem);
+}
+.instructor-week-labels .future { color: #736757; }
+.instructor-week-figure summary, .instructor-management > summary {
+  min-block-size: 2.75rem;
+  padding-block: .55rem;
+  cursor: pointer;
+  font-weight: 650;
+}
+.instructor-metrics { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .5rem; }
+.instructor-metrics > div { border: 1px solid var(--color-warm-border); border-radius: 1rem; background: var(--color-ivory); padding: clamp(.5rem, 2.1vw, .9rem); }
+.instructor-metrics > div:nth-child(2) { background: var(--teacher-sage); }
+.instructor-metrics dt { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem; color: var(--color-muted-ink); font-size: .76rem; }
+.instructor-metrics > div:nth-child(2) svg { color: var(--teacher-forest); }
+.instructor-metrics dd { margin: .25rem 0 0; color: var(--espresso); font-weight: 750; line-height: 1.4; font-size: clamp(.85rem, 3.8vw, 1.38rem); overflow-wrap: anywhere; }
+.instructor-exercises > .practice-section-heading { flex-wrap: wrap; align-items: start; }
+.instructor-exercise-row {
+  display: grid;
+  grid-template-columns: 1.25rem minmax(0, 1fr) 1.25rem;
+  align-items: center;
+  gap: .7rem;
+  inline-size: 100%;
+  min-block-size: 3rem;
+  padding: .65rem .45rem;
+  border-block-end: 1px solid var(--color-warm-border);
+  text-align: start;
+}
+.instructor-exercise-row:hover { background: #f8f0e2; }
+.instructor-exercise-row > span { display: grid; gap: .2rem; min-inline-size: 0; overflow-wrap: anywhere; }
+.instructor-exercise-row svg { color: var(--color-bronze); }
+.instructor-exercise-row small { color: var(--color-muted-ink); }
+.instructor-exercise-row .progress-track { max-inline-size: 13rem; inline-size: 100%; }
+.instructor-exercise-row .progress-track > span { background: var(--teacher-forest); }
+.instructor-detail-actions { display: flex; flex-wrap: wrap; gap: .35rem .55rem; margin-block-start: .45rem; }
+.instructor-exercise-definitions { display: grid; gap: .6rem; }
+.instructor-exercise-definitions li { border-block-start: 1px solid var(--color-warm-border); padding-block: .6rem; overflow-wrap: anywhere; }
+.instructor-quick-actions { display: flex; flex-wrap: wrap; gap: .5rem; margin-block-start: .65rem; }
+.instructor-quick-actions .button { flex: 1 1 8rem; min-block-size: 2.75rem; }
+.instructor-quick-actions .instructor-define { color: #fff; background: var(--teacher-forest); border-color: var(--teacher-forest); box-shadow: none; }
+.instructor-quick-actions .instructor-define:hover:not(:disabled) { background: #285331; }
+.instructor-focus-card { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: .65rem; }
+.instructor-focus-card p { color: var(--color-muted-ink); margin-block-start: .3rem; overflow-wrap: anywhere; white-space: pre-wrap; }
+.instructor-management { border: 1px solid var(--color-warm-border); border-radius: 1rem; }
+.instructor-management .instructor-library { margin-block-start: .8rem; }
+.instructor-management .instructor-library .exercise-more { min-inline-size: 2.75rem; min-block-size: 2.75rem; }

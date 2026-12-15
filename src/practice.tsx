@@ -1,7 +1,7 @@
 import * as Menu from '@radix-ui/react-dropdown-menu'
 import {
-  ArrowDown, ArrowUp, Check, Clock3, Crosshair, Fingerprint, Hand, History, Layers3, ListChecks, Music2, MoreHorizontal, Pause, Pencil, Play, Plus,
-  RotateCcw, Trash2, TriangleAlert,
+  ArrowDown, ArrowUp, BookOpen, Check, Clock3, Crosshair, Fingerprint, Hand, History, Layers3, ListChecks, Music2, MessageSquare, MoreHorizontal, Pause, Pencil, Play, Plus,
+  RotateCcw, Trash2, TriangleAlert, Zap,
 } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { FormEvent, ReactNode } from 'react'
@@ -9,6 +9,7 @@ import { Link } from 'react-router-dom'
 import { client } from './auth'
 import { dateFromISO, formatJalaliDay, formatJalaliTime, formatJalaliWeekday, jalaliMonth, shiftISO } from './jalali-date'
 import { JalaliPicker } from './jalali-picker'
+import { InstructorExercises, InstructorWeek } from './instructor-dashboard'
 import { TeachingSummary } from './teaching-summary'
 import { summarizePractice } from './practice-metrics'
 import { clearPendingFinish, readPendingFinish, storePendingFinish } from './pending-finish'
@@ -19,7 +20,7 @@ import type {
 } from './database'
 import {
   cancelTimer, categoryLabels, deleteInstructorExercise, deletePersonalExercise, deletePlanItem, deleteSession,
-  ensureDailyPlan, finishTimer, formatDuration, hasFinishedTimer, loadPractice, reasonLabels, recordMissedDay,
+  ensureDailyPlan, finishTimer, formatDuration, hasFinishedTimer, loadPractice, readPracticeRows, reasonLabels, recordMissedDay,
   restoreDefaultPlan, saveInstructorExercise, savePersonalExercise, savePlanItem, saveSession,
   saveWeeklyItem, saveWeeklyPlan, startTimer, tehranDate, updateTimer,
 } from './practice-data'
@@ -137,12 +138,16 @@ export function PracticeWorkspace({ userId, role, growth = false, onHistoryChang
       const { from, until } = jalaliMonth(historyMonth)
       const rangeStart = new Date(shiftISO(from, -13) + 'T00:00:00+03:30')
       const rangeEnd = new Date(until + 'T00:00:00+03:30')
-      const { data, error: resultError } = await client.from('practice_sessions').select('*')
+      const db = client
+      const historyQuery = () => db.from('practice_sessions').select('*')
         .eq('student_id', studentId).gte('practiced_at', rangeStart.toISOString())
         .lt('practiced_at', rangeEnd.toISOString()).order('practiced_at', { ascending: false })
-      if (resultError) throw new Error('بارگذاری تاریخچه انجام نشد.')
+      const result = role === 'instructor'
+        ? { data: await readPracticeRows<PracticeSession>((from, until) => historyQuery().order('id').range(from, until)), error: null }
+        : await historyQuery()
+      if (result.error) throw new Error('بارگذاری تاریخچه انجام نشد.')
       if (cancelled) return
-      setHistory(data ?? [])
+      setHistory(result.data ?? [])
       const { data: plans, error: planError } = await client.from('daily_practice_plans').select('*')
         .eq('student_id', studentId).gte('practice_date', from)
         .lt('practice_date', until)
@@ -558,8 +563,7 @@ export function PracticeWorkspace({ userId, role, growth = false, onHistoryChang
         />
       </>
     ) : <>
-      <InstructorWorkspace userId={userId} date={date} onDateChange={setDate} snapshot={snapshot} onReload={refresh} onError={setError} onNotice={setNotice} />
-      <Card className="home-teacher"><h2>خلاصهٔ آموزش</h2><TeachingSummary role={role} /></Card>
+      <InstructorWorkspace userId={userId} date={date} snapshot={snapshot} onReload={refresh} onError={setError} onNotice={setNotice} />
     </>}
   </div>
 
@@ -783,8 +787,8 @@ function SessionRow({ session, onEdit, onDelete, readOnly = false }: {
   </article>
 }
 
-function InstructorWorkspace({ userId, date, onDateChange, snapshot, onReload, onError, onNotice }: {
-  userId: string; date: string; onDateChange: (date: string) => void; snapshot: PracticeSnapshot
+function InstructorWorkspace({ userId, date, snapshot, onReload, onError, onNotice }: {
+  userId: string; date: string; snapshot: PracticeSnapshot
   onReload: () => void; onError: (message: string | null) => void; onNotice: (message: string | null) => void
 }) {
   const [libraryOpen, setLibraryOpen] = useState(false)
@@ -792,6 +796,8 @@ function InstructorWorkspace({ userId, date, onDateChange, snapshot, onReload, o
   const [editingExercise, setEditingExercise] = useState<InstructorExercise | null>(null)
   const [libraryBusy, setLibraryBusy] = useState(false)
   const [recommendationBusy, setRecommendationBusy] = useState(false)
+  const [focusOpen, setFocusOpen] = useState(false)
+  const [focusError, setFocusError] = useState('')
   const [focusBusy, setFocusBusy] = useState(false)
   const [focus, setFocus] = useState(snapshot.weeklyPlan?.focus ?? '')
   useEffect(() => setFocus(snapshot.weeklyPlan?.focus ?? ''), [snapshot.weeklyPlan?.id, snapshot.weeklyPlan?.focus])
@@ -816,9 +822,9 @@ function InstructorWorkspace({ userId, date, onDateChange, snapshot, onReload, o
   async function saveFocus() {
     if (focusBusy) return
     setFocusBusy(true)
-    onError(null)
-    try { await saveWeeklyPlan({ instructor_id: userId, student_id: await getStudentId(), week_start: getWeekStart(date), focus }); onNotice('تمرکز هفتگی ذخیره شد.'); onReload() }
-    catch (cause) { onError(cause instanceof Error ? cause.message : 'ذخیره انجام نشد.') }
+    setFocusError('')
+    try { await saveWeeklyPlan({ instructor_id: userId, student_id: await getStudentId(), week_start: getWeekStart(date), focus }); setFocusOpen(false); onNotice('تمرکز هفتگی ذخیره شد.'); onReload() }
+    catch (cause) { setFocusError(cause instanceof Error ? cause.message : 'ذخیره انجام نشد.') }
     finally { setFocusBusy(false) }
   }
   async function addRecommendation(event: FormEvent<HTMLFormElement>) {
@@ -832,7 +838,7 @@ function InstructorWorkspace({ userId, date, onDateChange, snapshot, onReload, o
       const studentId = await getStudentId()
       const duration = Number(form.get('duration'))
       if (!Number.isInteger(duration) || duration < 1 || duration > 480) throw new Error('زمان پیشنهادی باید بین ۱ تا ۴۸۰ دقیقه باشد.')
-      const plan = await saveWeeklyPlan({ instructor_id: userId, student_id: studentId, week_start: getWeekStart(date), focus })
+      const plan = snapshot.weeklyPlan ?? await saveWeeklyPlan({ instructor_id: userId, student_id: studentId, week_start: getWeekStart(date), focus: '' })
       await saveWeeklyItem({ plan_id: plan.id, student_id: studentId, instructor_exercise_id: libraryExerciseId, title: String(form.get('title')).trim(), category: String(form.get('category')) as PracticeCategory, recommended_seconds: duration * 60, instructions: String(form.get('instructions') ?? '').trim(), position: snapshot.weeklyItems.length })
       setRecommendationOpen(false); onNotice('تمرین به پیشنهاد این هفته افزوده شد.'); onReload()
     } catch (cause) { onError(cause instanceof Error ? cause.message : 'ذخیره انجام نشد.') }
@@ -847,22 +853,50 @@ function InstructorWorkspace({ userId, date, onDateChange, snapshot, onReload, o
     catch (cause) { onError(cause instanceof Error ? cause.message : 'حذف انجام نشد.') }
     finally { setLibraryBusy(false) }
   }
-  const { actual, planned, adherence } = summarizePractice(snapshot.items, snapshot.sessions)
-  const categoryTotals = new Map<PracticeCategory, number>()
-  for (const session of snapshot.sessions) categoryTotals.set(session.category, (categoryTotals.get(session.category) ?? 0) + session.duration_seconds)
   return <div className="instructor-practice">
-    <Card className="practice-overview instructor-overview">
-      <JalaliPicker label="روز مشاهده" value={date} max={tehranDate()} onChange={onDateChange} />
-      <p className="eyebrow">گزارش روزانهٔ هنرجو</p><h2>{formatDuration(actual)} تمرین انجام‌شده</h2>
-      <p>{formatDuration(planned)} برنامه‌ریزی‌شده · {snapshot.items.length} تمرین · {new Intl.NumberFormat('fa-IR').format(adherence ?? 0)}٪ پایبندی</p>
+    <InstructorWeek userId={userId} />
+    <InstructorExercises userId={userId} snapshot={snapshot} today={date} />
+    <Card className="instructor-actions">
+      <h2><Zap aria-hidden="true" />اقدام‌های مدرس</h2>
+      <div className="instructor-quick-actions">
+        <Button className="instructor-define" disabled={libraryBusy} onClick={() => { setEditingExercise(null); setLibraryOpen(true) }}>
+          <Plus aria-hidden="true" />تعریف تمرین
+        </Button>
+        <Link className="button" to="/lessons?criticism=1"><MessageSquare aria-hidden="true" />ثبت بازخورد</Link>
+        <Link className="button button-outline" to="/journal"><BookOpen aria-hidden="true" />بانک اشتباهات</Link>
+      </div>
     </Card>
-    <div className="category-summary instructor-category-summary">{categoryOrder.map((category) => <div key={category}><span>{categoryLabels[category]}</span><strong>{formatDuration(categoryTotals.get(category) ?? 0)}</strong></div>)}</div>
-    <Card className="instructor-focus"><div><p className="eyebrow">اولویت این هفته</p>{snapshot.weeklyFocus && <p className="feedback-meta">اولویت منتشرشده · {snapshot.weeklyFocus}</p>}<Textarea value={focus} onChange={(event) => setFocus(event.target.value)} maxLength={1000} rows={2} placeholder="یک نکتهٔ فنی برای تمرین هنرجو…" /></div><Button disabled={focusBusy} onClick={() => void saveFocus()}>{focusBusy ? 'در حال ذخیره…' : 'ذخیرهٔ تمرکز'}</Button></Card>
-    <section className="practice-section-heading instructor-heading"><div><h2>تمرین‌های پیشنهادشده</h2><p>برنامهٔ هنرجو مستقل و بدون تغییر باقی می‌ماند.</p></div><Button className="quiet-add" disabled={recommendationBusy} onClick={() => setRecommendationOpen(true)}><Plus size={18} />پیشنهاد تمرین</Button></section>
+    <Card className="instructor-focus-card">
+      <div><h2><Crosshair aria-hidden="true" />تمرکز هفته</h2>
+        <p>{snapshot.weeklyFocus || 'هنوز تمرکزی برای این هفته ثبت نشده است.'}</p>
+      </div>
+      <Button className="button-outline" onClick={() => { setFocusError(''); setFocus(snapshot.weeklyPlan?.focus ?? snapshot.weeklyFocus); setFocusOpen(true) }}>
+        {snapshot.weeklyFocus ? 'ویرایش تمرکز' : 'تعریف تمرکز'}
+      </Button>
+    </Card>
+    <Dialog title="تمرکز هفته" open={focusOpen} onClose={() => { if (!focusBusy) setFocusOpen(false) }}>
+      <form className="practice-form" onSubmit={(event) => { event.preventDefault(); void saveFocus() }}>
+        <Field label="اولویت تمرین">
+          <Textarea value={focus} onChange={(event) => setFocus(event.target.value)} maxLength={1000} rows={3} />
+        </Field>
+        {focusError && <p className="error" role="alert">{focusError}</p>}
+        <Button type="submit" disabled={focusBusy}>{focusBusy ? 'در حال ذخیره…' : 'ذخیرهٔ تمرکز'}</Button>
+      </form>
+    </Dialog>
+    <details className="instructor-management">
+      <summary>کتابخانه و پیشنهادهای تمرین</summary>
+      <div className="instructor-detail-actions">
+        <Button className="button-outline" disabled={recommendationBusy} onClick={() => setRecommendationOpen(true)}>پیشنهاد تمرین</Button>
+        <Link className="feedback-link summary-action" to="/lessons?view=tasks">اختصاص تمرین و بررسی تکلیف</Link>
+      </div>
     {!snapshot.weeklyItems.length && <p className="compact-empty">برای این هفته پیشنهادی ثبت نشده است.</p>}
     {snapshot.weeklyItems.map((item) => <article className="recommendation-row" key={item.id}><div><strong>{item.title}</strong><span>{formatDuration(item.recommended_seconds)} · {categoryLabels[item.category]}</span>{item.instructions && <small>{item.instructions}</small>}</div></article>)}
-    <Card className="daily-plan instructor-observation instructor-readonly"><div className="practice-section-heading"><h2>برنامه و ثبت‌های هنرجو</h2><Badge>فقط مشاهده</Badge></div>{snapshot.items.map((item) => <article className="instructor-observed" key={item.id}><div><strong>{item.title}</strong><small>{categoryLabels[item.category]} · {formatDuration(item.planned_seconds)} برنامه</small></div><strong>{formatDuration(snapshot.sessions.filter((session) => session.plan_item_id === item.id).reduce((sum, session) => sum + session.duration_seconds, 0))} ثبت‌شده</strong></article>)}{snapshot.sessions.map((session) => <SessionRow key={session.id} session={session} readOnly onEdit={() => {}} onDelete={() => {}} />)}</Card>
-    <Card className="daily-plan instructor-observation instructor-library"><div className="practice-section-heading"><div><h2>تمرین‌های قابل استفاده</h2><p>کتابخانهٔ آموزشی مدرس</p></div><Button className="quiet-add" disabled={libraryBusy} onClick={() => { setEditingExercise(null); setLibraryOpen(true) }}><Plus size={17} />تعریف تمرین</Button></div>{snapshot.instructorExercises.length ? snapshot.instructorExercises.map((exercise) => <div className="instructor-observed" key={exercise.id}><div><strong>{exercise.title}</strong><small>{categoryLabels[exercise.category]}</small><span>{exercise.instructions}</span></div><div className="exercise-tools"><button className="exercise-more" aria-label={`ویرایش ${exercise.title}`} disabled={libraryBusy} onClick={() => { setEditingExercise(exercise); setLibraryOpen(true) }}><Pencil size={16} /></button><button className="exercise-more" aria-label={`حذف ${exercise.title}`} disabled={libraryBusy} onClick={() => void removeInstructorExercise(exercise)}><Trash2 size={16} /></button></div></div>) : <p className="compact-empty">کتابخانه هنوز تمرینی ندارد.</p>}</Card>
+    <section className="instructor-library"><div className="practice-section-heading"><div><h2>تمرین‌های قابل استفاده</h2></div><Button className="quiet-add" disabled={libraryBusy} onClick={() => { setEditingExercise(null); setLibraryOpen(true) }}><Plus size={17} />تعریف تمرین</Button></div>{snapshot.instructorExercises.length ? snapshot.instructorExercises.map((exercise) => <div className="instructor-observed" key={exercise.id}><div><strong>{exercise.title}</strong><small>{categoryLabels[exercise.category]}</small><span>{exercise.instructions}</span></div><div className="exercise-tools"><button className="exercise-more" aria-label={`ویرایش ${exercise.title}`} disabled={libraryBusy} onClick={() => { setEditingExercise(exercise); setLibraryOpen(true) }}><Pencil size={16} /></button><button className="exercise-more" aria-label={`حذف ${exercise.title}`} disabled={libraryBusy} onClick={() => void removeInstructorExercise(exercise)}><Trash2 size={16} /></button></div></div>) : <p className="compact-empty">کتابخانه هنوز تمرینی ندارد.</p>}</section>
+    </details>
+    <details className="instructor-management">
+      <summary>خلاصهٔ آموزش و ارزیابی</summary>
+      <TeachingSummary role="instructor" />
+    </details>
     <Dialog title={editingExercise ? 'ویرایش تمرین آموزشی' : 'تعریف تمرین آموزشی'} open={libraryOpen} onClose={() => { if (!libraryBusy) { setLibraryOpen(false); setEditingExercise(null) } }}><form className="practice-form" onSubmit={submitExercise}><Field label="عنوان تمرین"><Input name="title" defaultValue={editingExercise?.title ?? ''} required maxLength={120} /></Field><Field label="دسته‌بندی"><CategorySelect value={editingExercise?.category} /></Field><Field label="راهنمای فنی"><Textarea name="instructions" defaultValue={editingExercise?.instructions ?? ''} rows={3} maxLength={1000} /></Field><Button type="submit" disabled={libraryBusy}>{libraryBusy ? 'در حال ذخیره…' : 'ذخیره در کتابخانه'}</Button></form></Dialog>
     <Dialog title="پیشنهاد تمرین برای این هفته" open={recommendationOpen} onClose={() => setRecommendationOpen(false)}><form className="practice-form" onSubmit={addRecommendation}>
       {snapshot.instructorExercises.length > 0 && <Field label="از کتابخانهٔ آموزشی"><Select name="library_exercise_id" defaultValue="" onChange={(event) => { const exercise = snapshot.instructorExercises.find((row) => row.id === event.target.value); const form = event.currentTarget.form; const title = form?.elements.namedItem('title'); const category = form?.elements.namedItem('category'); const instructions = form?.elements.namedItem('instructions'); if (title instanceof HTMLInputElement && exercise) title.value = exercise.title; if (category instanceof HTMLSelectElement && exercise) category.value = exercise.category; if (instructions instanceof HTMLTextAreaElement && exercise) instructions.value = exercise.instructions }}><option value="">تمرین دلخواه</option>{snapshot.instructorExercises.map((exercise) => <option value={exercise.id} key={exercise.id}>{exercise.title}</option>)}</Select></Field>}
