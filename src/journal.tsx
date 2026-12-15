@@ -81,7 +81,7 @@ export default function Journal({ email, profile, busy, error, onSignOut }: {
   const inProfile = /^\/profile\/?$/i.test(pathname)
   const {data:counts}=useCommunication(unread)
   const chatCount = counts?.chat ?? 0
-  const chatLabel = chatCount ? 'گفتگوی خصوصی، ' + chatCount.toLocaleString(LOCALE) + ' پیام خوانده‌نشده' : 'گفتگوی خصوصی'
+  const chatLabel = chatCount ? 'پیام‌ها، ' + chatCount.toLocaleString(LOCALE) + ' پیام خوانده‌نشده' : 'پیام‌ها'
   const inChat = /^\/chat\/?$/i.test(pathname)
   const unreadCount=counts?counts.questions+counts.notes+counts.tasks:0
   const [exportOpen, setExportOpen] = useState(false)
@@ -131,7 +131,7 @@ export default function Journal({ email, profile, busy, error, onSignOut }: {
           <div className="header-actions">
             <Link to="/chat" replace={inChat} state={{ fromHeader: inChat ? state?.fromHeader : true }} className="button icon-button" aria-label={chatLabel}>
               <MessageCircle size={20} aria-hidden="true" />
-              {chatCount > 0 && <Badge className="chat-count" aria-hidden="true">{chatCount > 99 ? '۹۹+' : chatCount.toLocaleString(LOCALE)}</Badge>}
+              {chatCount > 0 && <Badge className="chat-count" aria-hidden="true">{chatCount > 99 ? '99+' : chatCount}</Badge>}
             </Link>
             <Link to="/profile" replace={inProfile} state={{ fromHeader: inProfile ? state?.fromHeader : true }} className="button icon-button" aria-label="حساب کاربری">
               <UserRound size={20} aria-hidden="true" />
@@ -146,7 +146,6 @@ export default function Journal({ email, profile, busy, error, onSignOut }: {
           <Routes>
             <Route index element={<JournalHome role={profile.role} userId={profile.id} name={profile.display_name} />} />
             <Route path="/chat" element={<section className="chat-page">
-              <SecondaryHeading title="گفتگوی خصوصی" />
               <Chat person={profile} />
             </section>} />
             <Route path="/profile" element={<div className="profile-page">

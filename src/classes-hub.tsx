@@ -1,12 +1,13 @@
-import { CalendarDays, ClipboardList, MessagesSquare, NotebookPen } from 'lucide-react'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { ArrowLeft, ArrowUp, Check, CheckCheck, CalendarDays, ClipboardList, MessagesSquare, NotebookPen } from 'lucide-react'
+import { Fragment, useLayoutEffect, useCallback, useEffect, useRef, useState } from 'react'
 import type { FormEvent, ReactNode } from 'react'
-import { Link, Navigate, useSearchParams } from 'react-router-dom'
-import { LOCALE } from './config'
-import { formatJalaliDay as dateLabel, formatJalaliTime } from './jalali-date'
+import { Link, Navigate, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
+import GlassLayer from './components/liquid-glass/glass-layer'
+import { LOCALE, TIME_ZONE } from './config'
+import { formatJalaliDay as dateLabel, formatJalaliWeekday, formatJalaliTime } from './jalali-date'
 import { JalaliPicker } from './jalali-picker'
 import type { CommunicationCounts, DirectMessage, InstructorNote, InstructorTask, PracticeCategory, Profile, QuestionStatus, QuestionThread, RelatedContent, TaskEvent, TaskStatus } from './database'
-import { addTaskPractice, changeQuestion, changeTask, emptyLinks, instructorNotes, markCommunication, messagePageSize, messages, questionReplies, questionThreads, refreshCommunication, relatedCatalog, saveNote, saveTask, sendMessage, taskData, useCommunication, writeQuestion } from './communication-data'
+import { addTaskPractice, changeQuestion, changeTask, emptyLinks, instructorNotes, markCommunication, conversationName, messageReceipts, messagePageSize, messages, questionReplies, questionThreads, refreshCommunication, relatedCatalog, saveNote, saveTask, sendMessage, taskData, useCommunication, writeQuestion } from './communication-data'
 import type { RelatedCatalog, TaskForm } from './communication-data'
 import { Lessons } from './feedback'
 import { categoryLabels, formatDuration } from './practice-data'
@@ -109,61 +110,205 @@ function ReceiptButton({section,ids,shown}:{section:keyof CommunicationCounts;id
 const speaker=(id:string,person:Person) => id===person.id ? (person.role==='student'?'شما · هنرجو':'شما · مدرس')
   : person.role==='student'?'مدرس':'هنرجو'
 
-export function Chat({person}:{person:Person}) {
-  const {data,error}=useCommunication(messages)
-  const [history,setHistory]=useState<DirectMessage[]>([])
-  const [more,setMore]=useState<boolean|null>(null)
-  const [body,setBody]=useState('')
-  const [olderError,setOlderError]=useState('')
-  const [paging,setPaging]=useState(false)
-  const action=useWrite(), idFor=useRecordId()
-  const viewport=useRef<HTMLDivElement>(null)
-  const stick=useRef(true)
-  const all=[...new Map([...history,...(data??[])].map(row=>[row.id,row])).values()]
-    .sort((a,b)=>a.created_at.localeCompare(b.created_at)||a.id.localeCompare(b.id))
-  const latest=all.at(-1)?.id
-  useEffect(()=>{const box=viewport.current;if(box&&stick.current)box.scrollTop=box.scrollHeight},[latest])
-  const incoming=all.filter(row=>row.recipient_id===person.id&&!row.read_at).map(row=>row.id)
-  const receiptError=useReceipts('chat',incoming)
+const chatClock = new Intl.DateTimeFormat(LOCALE, {
+  timeZone: TIME_ZONE, hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
+})
+
+function ChatBubble({ row, own, grouped }: { row: DirectMessage; own: boolean; grouped: boolean }) {
+  const stamp = own && row.read_at ? row.read_at : row.created_at
+  return <article className={own ? 'chat-own' : 'chat-peer'} data-grouped={grouped}
+    data-unread={!own && !row.read_at ? row.id : undefined}>
+    <p className="communication-text"><bdi dir="auto">{row.body}</bdi></p>
+    <small dir="ltr">
+      {own && <span lang="en">{row.read_at ? 'Read' : 'Delivered'} · </span>}
+      <time dateTime={stamp}>{chatClock.format(new Date(stamp))}</time>
+      {own && (row.read_at ? <CheckCheck size={15} aria-hidden="true" /> : <Check size={14} aria-hidden="true" />)}
+    </small>
+  </article>
+}
+
+function useChatHistory() {
+  const cache = useRef(new Map<string, DirectMessage>())
+  const [history, setHistory] = useState<DirectMessage[]>([])
+  const [more, setMore] = useState(false)
+  const [paging, setPaging] = useState(false)
+  const [olderError, setOlderError] = useState('')
+  const viewport = useRef<HTMLDivElement>(null)
+  const stick = useRef(true)
+  const anchor = useRef<{ height: number; top: number } | null>(null)
+
+  const merge = useCallback((rows: DirectMessage[]) => {
+    for (const row of rows) {
+      if (!cache.current.get(row.id)?.read_at) cache.current.set(row.id, row)
+    }
+    setHistory([...cache.current.values()].sort((a,b) =>
+      a.created_at.localeCompare(b.created_at) || a.id.localeCompare(b.id)))
+  }, [])
+
+  const load = useCallback(async () => {
+    const known = cache.current
+    const fresh = await messages()
+    let page = fresh
+    const batch = [...fresh]
+    // Reconnect across a gap larger than one page without losing intervening messages.
+    while (known.size && page.length === messagePageSize && !page.some(row => known.has(row.id))) {
+      page = await messages(page.at(-1))
+      batch.push(...page)
+    }
+    if (!known.size) setMore(fresh.length === messagePageSize)
+    const updated = new Set(batch.map(row => row.id))
+    const pending = [...known.values()].filter(row =>
+      !row.read_at && !updated.has(row.id))
+    merge(batch)
+    if (pending.length) {
+      const confirmed = await messageReceipts(pending.map(row => row.id))
+      if (confirmed.length) merge(confirmed)
+    }
+    return true
+  }, [merge])
+  const { data, error } = useCommunication(load)
+
+  useLayoutEffect(() => {
+    const box = viewport.current
+    if (!box) return
+    if (anchor.current) {
+      box.scrollTop = anchor.current.top + box.scrollHeight - anchor.current.height
+      anchor.current = null
+    } else if (stick.current) box.scrollTop = box.scrollHeight
+  }, [history])
+
   async function older() {
-    const first=all[0]
-    if(!first||paging)return
-    setPaging(true);setOlderError('')
-    const box=viewport.current, height=box?.scrollHeight??0
+    const first = history[0]
+    if (!first || paging) return
+    setPaging(true)
+    setOlderError('')
     try {
-      const result=await messages(first)
-      stick.current=false
-      setHistory(current=>[...current,...(data??[]),...result])
-      setMore(result.length===messagePageSize)
-      window.requestAnimationFrame(()=>{if(box)box.scrollTop+=box.scrollHeight-height})
-    } catch {setOlderError('پیام‌های قبلی دریافت نشدند.')}
-    finally {setPaging(false)}
+      const result = await messages(first)
+      const box = viewport.current
+      if (box) anchor.current = { height: box.scrollHeight, top: box.scrollTop }
+      stick.current = false
+      setMore(result.length === messagePageSize)
+      merge(result)
+    } catch {
+      setOlderError('پیام‌های قبلی دریافت نشدند.')
+    } finally { setPaging(false) }
   }
-  return <Card className="feedback-card communication-panel">
-    <ErrorText message={error||olderError||action.error}/>
-    <ReceiptButton section="chat" ids={incoming} shown={receiptError}/>
-    {all.length>0 && (more??data?.length===messagePageSize) &&
-      <Button className="button-outline" disabled={paging} onClick={()=>void older()}>پیام‌های قبلی</Button>}
-    <div ref={viewport} className="chat-log" role="log" aria-label="تاریخچهٔ گفتگو" onScroll={(event)=>{
-      const box=event.currentTarget;stick.current=box.scrollHeight-box.scrollTop-box.clientHeight<50
+  return { history, viewport, stick, more, paging, older, loaded: data, error: error || olderError }
+}
+
+export function Chat({ person }: { person: Person }) {
+  const { state } = useLocation()
+  const navigate = useNavigate()
+  const { data: name, error: nameError } = useCommunication(conversationName, false)
+  const { history, viewport, stick, more, paging, older, loaded, error } = useChatHistory()
+  const [body, setBody] = useState('')
+  const field = useRef<HTMLTextAreaElement>(null)
+  const action = useWrite()
+  const idFor = useRecordId()
+  const [seen, setSeen] = useState<string[]>([])
+  const receiptError = useReceipts('chat', seen)
+  const canSend = Boolean(name && !nameError && body.trim() && !action.busy)
+
+  useLayoutEffect(() => {
+    const input = field.current
+    if (!input) return
+    const resize = () => {
+      input.style.height = 'auto'
+      input.style.height = Math.min(input.scrollHeight + 2, 132) + 'px'
+    }
+    resize()
+    window.addEventListener('resize', resize)
+    return () => window.removeEventListener('resize', resize)
+  }, [body])
+
+  useLayoutEffect(() => {
+    const box = viewport.current
+    if (!box) return
+    function visible() {
+      if (!box || document.hidden) return
+      const bounds = box.getBoundingClientRect()
+      const ids: string[] = []
+      for (const el of box.querySelectorAll<HTMLElement>('[data-unread]')) {
+        const rect = el.getBoundingClientRect()
+        if (el.dataset.unread && rect.bottom > bounds.top && rect.top < bounds.bottom) ids.push(el.dataset.unread)
+      }
+      setSeen(previous => previous.join() === ids.join() ? previous : ids)
+    }
+    const observer = new ResizeObserver(() => {
+      if (stick.current) box.scrollTop = box.scrollHeight
+      visible()
+    })
+    observer.observe(box)
+    visible()
+    box.addEventListener('scroll', visible, { passive: true })
+    document.addEventListener('visibilitychange', visible)
+    return () => {
+      observer.disconnect()
+      box.removeEventListener('scroll', visible)
+      document.removeEventListener('visibilitychange', visible)
+    }
+  }, [history, stick, viewport])
+
+  function submit() {
+    if (!canSend) return
+    const clean = body.trim()
+    void action.run(() => sendMessage(idFor(clean), clean), () => {
+      idFor('')
+      stick.current = true
+      setBody('')
+      field.current?.focus({ preventScroll: true })
+    })
+  }
+
+  return <>
+    <header className="chat-heading">
+      <Button data-glass-host="" className="icon-button" aria-label="بازگشت" onClick={() => {
+        if (state?.fromHeader) void navigate(-1)
+        else void navigate('/', { replace: true })
+      }}><GlassLayer material="tinted" /><ArrowLeft size={20} /></Button>
+      <h1><bdi>{name || (nameError ? '—' : '…')}</bdi></h1>
+    </header>
+    <div ref={viewport} className="chat-log" role="log" aria-label="تاریخچهٔ پیام‌ها" onScroll={event => {
+      const box = event.currentTarget
+      stick.current = box.scrollHeight - box.scrollTop - box.clientHeight < 48
     }}>
-      {!data && !error && <p role="status">در حال بارگذاری…</p>}
-      {data && !all.length && <p>هنوز پیامی ثبت نشده است.</p>}
-      {all.map(row=><article key={row.id} className={row.sender_id===person.id?'chat-own':'chat-peer'}>
-        <strong>{speaker(row.sender_id,person)}</strong><p className="communication-text">{row.body}</p>
-        <small>{formatJalaliTime(new Date(row.created_at))}{row.sender_id===person.id && (row.read_at?' · خوانده شده':' · ارسال شده')}</small>
-      </article>)}
+      {more && <Button className="button-outline" disabled={paging} onClick={() => void older()}>
+        {paging ? 'در حال دریافت…' : 'پیام‌های قبلی'}
+      </Button>}
+      {!loaded && !error && <p role="status">در حال بارگذاری…</p>}
+      {loaded && !history.length && <p>هنوز پیامی ثبت نشده است.</p>}
+      {history.map((row, i) => {
+        const prev = history[i - 1]
+        const day = formatJalaliWeekday(new Date(row.created_at))
+        const newDay = !prev || day !== formatJalaliWeekday(new Date(prev.created_at))
+        return <Fragment key={row.id}>
+          {newDay && <time className="chat-day" dateTime={row.created_at}>{day}</time>}
+          <ChatBubble row={row} own={row.sender_id === person.id} grouped={!newDay && prev?.sender_id === row.sender_id} />
+        </Fragment>
+      })}
     </div>
-    <form className="practice-form" onSubmit={(event)=>{
-      event.preventDefault()
-      const clean=body.trim()
-      if(!clean)return
-      void action.run(()=>sendMessage(idFor(clean),clean),()=>{idFor('');stick.current=true;setBody('')})
-    }}>
-      <Field label="پیام"><Textarea value={body} onChange={(event)=>setBody(event.target.value)} rows={2} maxLength={5000} required disabled={action.busy}/></Field>
-      <Button type="submit" disabled={action.busy||!body.trim()}>{action.busy?'در حال ارسال…':'ارسال'}</Button>
+    <ErrorText message={nameError || error} />
+    <ReceiptButton section="chat" ids={seen} shown={receiptError} />
+    {action.error && <div className="chat-failure" role="alert">پیام ارسال نشد.
+      <Button className="button-outline" disabled={!canSend} onClick={submit}>تلاش دوباره</Button>
+    </div>}
+    <form className="chat-compose" dir="rtl" aria-busy={action.busy}
+      onSubmit={event => { event.preventDefault(); submit() }}>
+      <Button data-glass-host="" className="chat-send" type="submit" disabled={!canSend} aria-label="ارسال پیام">
+        <GlassLayer material="tinted" />
+        {action.busy ? <span className="spinner" role="status" aria-label="در حال ارسال" /> : <ArrowUp size={23} />}
+      </Button>
+      <Textarea ref={field} rows={1} aria-label="متن پیام" placeholder="پیامت رو بنویس…"
+        readOnly={action.busy} maxLength={5000} value={body} onChange={event => setBody(event.target.value)}
+        onKeyDown={event => {
+          if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing &&
+            !event.repeat && window.matchMedia('(pointer: fine)').matches) {
+            event.preventDefault()
+            submit()
+          }
+        }} />
     </form>
-  </Card>
+  </>
 }
 
 function QuestionEntry({thread,person,catalog}:{thread:QuestionThread;person:Person;catalog?:RelatedCatalog}) {

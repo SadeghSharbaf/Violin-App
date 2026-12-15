@@ -66,12 +66,29 @@ export async function unread() {
   const result = await db().rpc('communication_unread')
   return rows<CommunicationCounts>(result)[0]
 }
+export async function conversationName() {
+  const { data, error } = await db().rpc('conversation_name')
+  if (error || !data) throw new Error('نام مخاطب دریافت نشد.')
+  return data
+}
+
 export const messagePageSize = 30
 export async function messages(before?: DirectMessage) {
   let query = db().from('direct_messages').select('*')
   if (before) query = query.or('created_at.lt.'+before.created_at+',and(created_at.eq.'+before.created_at+',id.lt.'+before.id+')')
   return rows<DirectMessage>(await query.order('created_at',{ascending:false}).order('id',{ascending:false}).limit(messagePageSize))
 }
+// Older messages can acquire receipts after leaving the latest page.
+export async function messageReceipts(ids: string[]) {
+  const confirmed: DirectMessage[] = []
+  for (let i = 0; i < ids.length; i += 100) {
+    const result = await db().from('direct_messages').select('*')
+      .in('id', ids.slice(i, i + 100)).not('read_at', 'is', null)
+    confirmed.push(...rows<DirectMessage>(result))
+  }
+  return confirmed
+}
+
 export function sendMessage(id: string,body: string) {
   return write(db().rpc('send_direct_message',{record_id:id,message_body:body}))
 }

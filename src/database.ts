@@ -215,6 +215,7 @@ export type Database = {
       add_task_practice: { Args: { target: string }; Returns: string }
       ensure_today_practice_plan: { Args: { expected_date: string }; Returns: string }
       read_communication: { Args: { section: keyof CommunicationCounts; ids: string[] }; Returns: undefined }
+      conversation_name: { Args: Record<never,never>; Returns: string | null }
       communication_unread: { Args: Record<never,never>; Returns: CommunicationCounts[] }
 
       save_monthly_goal: { Args: {
