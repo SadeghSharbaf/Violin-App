@@ -7,6 +7,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { FormEvent, ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { client } from './auth'
+import { dateFromISO, formatJalaliDay, formatJalaliTime, formatJalaliWeekday, jalaliMonth, shiftISO } from './jalali-date'
+import { JalaliPicker } from './jalali-picker'
 import { TeachingSummary } from './teaching-summary'
 import { summarizePractice } from './practice-metrics'
 import { clearPendingFinish, readPendingFinish, storePendingFinish } from './pending-finish'
@@ -27,7 +29,6 @@ import { Badge, Button, Card, Dialog, DurationInput, Input, Progress, ProgressRi
 const categoryOrder: PracticeCategory[] = ['bowing', 'touch', 'without_bow', 'general']
 const exerciseIcons = { bowing: Pencil, touch: Fingerprint, without_bow: Hand, general: Music2 }
 const reasonOrder: PracticeReason[] = ['time', 'fatigue', 'busy', 'motivation', 'planned_rest', 'illness', 'other']
-const dateLabel = new Intl.DateTimeFormat(LOCALE, { dateStyle: 'full', timeZone: TIME_ZONE })
 
 function getWeekStart(date: string) {
   const dateAtNoon = new Date(`${date}T12:00:00+03:30`)
@@ -36,7 +37,7 @@ function getWeekStart(date: string) {
 }
 
 function sessionDate(value: string) {
-  return new Intl.DateTimeFormat(LOCALE, { dateStyle: 'medium', timeStyle: 'short', timeZone: TIME_ZONE }).format(new Date(value))
+  return formatJalaliTime(new Date(value))
 }
 
 type EditorSeed = {
@@ -70,7 +71,7 @@ export function PracticeWorkspace({ userId, role, growth = false, onHistoryChang
   const [missedOpen, setMissedOpen] = useState(false)
   const [exerciseOpen, setExerciseOpen] = useState(false)
   const [tick, setTick] = useState(Date.now())
-  const [historyMonth, setHistoryMonth] = useState(() => tehranDate().slice(0, 7))
+  const [historyMonth, setHistoryMonth] = useState(() => jalaliMonth(tehranDate()).from)
   function getCurrentSnapshot() {
     const current = snapshotRef.current
     if (!current || current.userId !== userId || current.role !== role || current.date !== date) return null
@@ -133,12 +134,9 @@ export function PracticeWorkspace({ userId, role, growth = false, onHistoryChang
         }
         studentId = data
       }
-      const monthStart = new Date(`${historyMonth}-01T00:00:00+03:30`)
-      const rangeStart = new Date(monthStart)
-      rangeStart.setUTCDate(rangeStart.getUTCDate() - 13)
-      const [year = 0, monthNumber = 1] = historyMonth.split('-').map(Number)
-      const nextMonth = new Date(Date.UTC(year, monthNumber, 1, 12))
-      const rangeEnd = new Date(`${tehranDate(nextMonth)}T00:00:00+03:30`)
+      const { from, until } = jalaliMonth(historyMonth)
+      const rangeStart = new Date(shiftISO(from, -13) + 'T00:00:00+03:30')
+      const rangeEnd = new Date(until + 'T00:00:00+03:30')
       const { data, error: resultError } = await client.from('practice_sessions').select('*')
         .eq('student_id', studentId).gte('practiced_at', rangeStart.toISOString())
         .lt('practiced_at', rangeEnd.toISOString()).order('practiced_at', { ascending: false })
@@ -146,12 +144,12 @@ export function PracticeWorkspace({ userId, role, growth = false, onHistoryChang
       if (cancelled) return
       setHistory(data ?? [])
       const { data: plans, error: planError } = await client.from('daily_practice_plans').select('*')
-        .eq('student_id', studentId).gte('practice_date', `${historyMonth}-01`)
-        .lt('practice_date', tehranDate(nextMonth))
+        .eq('student_id', studentId).gte('practice_date', from)
+        .lt('practice_date', until)
       if (planError) throw new Error('بارگذاری برنامه‌های پیشین انجام نشد.')
       const { data: missed, error: missedError } = await client.from('missed_practice_days').select('*')
-        .eq('student_id', studentId).gte('practice_date', `${historyMonth}-01`)
-        .lt('practice_date', tehranDate(nextMonth))
+        .eq('student_id', studentId).gte('practice_date', from)
+        .lt('practice_date', until)
       if (missedError) throw new Error('بارگذاری وضعیت روزها انجام نشد.')
       if (cancelled) return
       setHistoryMissed(missed ?? [])
@@ -436,7 +434,7 @@ export function PracticeWorkspace({ userId, role, growth = false, onHistoryChang
         <Card className={timer ? 'practice-overview is-timing' : 'practice-overview'} dir="rtl">
           <div className="overview-copy">
             <h2><ListChecks size={23} aria-hidden="true" />{modeTitle}</h2>
-            <p>{dateLabel.format(new Date(date + 'T12:00:00+03:30'))}</p>
+            <p>{formatJalaliDay(date)}</p>
           </div>
           <div className="overview-stats">
             <div><Clock3 size={17} aria-hidden="true" /><strong>{formatDuration(planned)}</strong><span>زمان برنامه</span></div>
@@ -470,7 +468,7 @@ export function PracticeWorkspace({ userId, role, growth = false, onHistoryChang
             <Play size={18} fill="currentColor" />شروع تمرین امروز
           </Button> : <p className="past-day-note">سوابق این روز فقط برای مرور نمایش داده می‌شود.</p>}
           <div className="overview-actions">
-            <label className="practice-date-picker"><History size={15} /><Input dir="ltr" type="date" value={date} max={tehranDate()} disabled={Boolean(timer)} onChange={(event) => { if (event.target.value) setDate(event.target.value) }} aria-label="روز تمرین" /></label>
+            <JalaliPicker label="روز تمرین" value={date} max={tehranDate()} disabled={Boolean(timer)} onChange={setDate} />
             {!actual && <button type="button" disabled={Boolean(timer)} onClick={() => setMissedOpen(true)}><TriangleAlert size={15} />{snapshot.missedDays.length ? 'ویرایش علت تمرین‌نکردن' : 'ثبت علت تمرین‌نکردن'}</button>}
             {isToday && <button type="button" disabled={busy || Boolean(timer) || !snapshot.plan} onClick={() => {
               const currentSnapshot = getCurrentSnapshot()
@@ -497,7 +495,7 @@ export function PracticeWorkspace({ userId, role, growth = false, onHistoryChang
             return <li className={`exercise-row${completed >= item.planned_seconds ? ' is-complete' : ''}`} key={item.id}>
               <span className="exercise-emblem" aria-hidden="true"><ExerciseIcon size={22} strokeWidth={1.7} /></span>
               <div className="exercise-details">
-                <div className="exercise-title"><h3>{item.title}</h3><Badge>{categoryLabels[item.category]}</Badge></div>
+                <div className="exercise-title"><h3>{item.title}</h3><small>{categoryLabels[item.category]}</small></div>
                 {item.description && <p>{item.description}</p>}
                 {item.task_id && <Link className="feedback-meta" to={`/lessons?view=tasks&task=${item.task_id}`}>مشاهدهٔ تکلیف</Link>}
                 <div className="exercise-progress"><Progress value={percent} label={`پیشرفت ${item.title}`} /><small>{formatDuration(completed)} از {formatDuration(item.planned_seconds)}</small><span className="completion-label">{completed >= item.planned_seconds ? 'تکمیل‌شده' : completed ? 'در حال تکمیل' : 'شروع‌نشده'}</span></div>
@@ -537,19 +535,19 @@ export function PracticeWorkspace({ userId, role, growth = false, onHistoryChang
             </li>
           })}</ol> : <p className="compact-empty">برای این روز برنامه‌ای ثبت نشده است.</p>}
           <div className="plan-footer">
-            <Button className="outline-action" disabled={!isToday || Boolean(timer) || busy} onClick={() => setEditor({ title: '', category: 'general', duration: 10, description: '' })}><Plus size={18} />افزودن تمرین دلخواه</Button>
-            <Button className="outline-action" onClick={() => setManualOpen(true)}><Clock3 size={17} />ثبت تمرین خارج از برنامه</Button>
-            <Button className="outline-action" onClick={() => setExerciseOpen(true)}><MoreHorizontal size={18} />تمرین‌های شخصی من</Button>
+            <Button className="button-text" onClick={() => setManualOpen(true)}><Clock3 size={17} />ثبت تمرین خارج از برنامه</Button>
+            <Button className="button-text" onClick={() => setExerciseOpen(true)}><MoreHorizontal size={18} />تمرین‌های شخصی من</Button>
           </div>
         </Card>
-        {snapshot.weeklyItems.length > 0 && <Card className="recommendation-section">
-          <div className="practice-section-heading"><div><p className="eyebrow">پیشنهاد مدرس</p><h2>تمرین‌های پیشنهادی</h2></div></div>
-          {snapshot.weeklyItems.map((item) => <div className="recommendation-row" key={item.id}><div><strong>{item.title}</strong><span>{formatDuration(item.recommended_seconds)} · {categoryLabels[item.category]}</span>{item.instructions && <small>{item.instructions}</small>}</div><Button className="recommendation-add" disabled={!isToday || Boolean(timer) || busy} onClick={() => void copyRecommendation(item)}><Plus size={16} />افزودن</Button></div>)}
-        </Card>}
-        <div className="secondary-grid">
-          <section className="journal-section secondary-focus"><CrosshairIcon /><div><h2>تمرکز این هفته</h2><p>{snapshot.weeklyFocus || 'مدرس هنوز اولویت تمرین این هفته را مشخص نکرده است.'}</p></div></section>
+        <Card className="home-teacher">
+          <h2>از مدرس</h2>
+          <div className="teacher-focus"><CrosshairIcon /><div><h3>تمرکز این هفته</h3><p>{snapshot.weeklyFocus || 'مدرس هنوز اولویت تمرین این هفته را مشخص نکرده است.'}</p></div></div>
           <TeachingSummary role={role} />
-        </div>
+          {snapshot.weeklyItems.length > 0 && <details className="teacher-recommendations">
+            <summary>تمرین‌های پیشنهادی</summary>
+            {snapshot.weeklyItems.map((item) => <div className="recommendation-row" key={item.id}><div><strong>{item.title}</strong><span>{formatDuration(item.recommended_seconds)} · {categoryLabels[item.category]}</span>{item.instructions && <small>{item.instructions}</small>}</div><Button className="recommendation-add" disabled={!isToday || Boolean(timer) || busy} onClick={() => void copyRecommendation(item)}><Plus size={16} />افزودن</Button></div>)}
+          </details>}
+        </Card>
         <PracticeDialogs
           userId={userId} date={date} editor={editor} logTarget={logTarget} missedOpen={missedOpen}
           exerciseOpen={exerciseOpen} manualOpen={manualOpen} busy={busy} snapshot={snapshot}
@@ -560,8 +558,8 @@ export function PracticeWorkspace({ userId, role, growth = false, onHistoryChang
         />
       </>
     ) : <>
-      <TeachingSummary role={role} />
       <InstructorWorkspace userId={userId} date={date} onDateChange={setDate} snapshot={snapshot} onReload={refresh} onError={setError} onNotice={setNotice} />
+      <Card className="home-teacher"><h2>خلاصهٔ آموزش</h2><TeachingSummary role={role} /></Card>
     </>}
   </div>
 
@@ -644,7 +642,7 @@ function PracticeDialogs(props: {
         }}><option value="">ثبت با عنوان دلخواه</option>{snapshot.personalExercises.map((exercise) => <option value={exercise.id} key={exercise.id}>{exercise.title}</option>)}</Select></Field>}
         <Field label="عنوان تمرین"><Input name="title" defaultValue={editor?.session?.title ?? logTarget?.title ?? ''} maxLength={120} required autoFocus /></Field>
         <Field label="دسته‌بندی"><CategorySelect value={editor?.session?.category ?? logTarget?.category} /></Field>
-        <Field label="تاریخ تمرین"><Input dir="ltr" name="date" type="date" max={tehranDate()} readOnly={taskLog} defaultValue={editor?.session?.practiced_at ? tehranDate(new Date(editor.session.practiced_at)) : props.date} required /></Field>
+        <JalaliPicker label="تاریخ تمرین" name="date" max={tehranDate()} readOnly={taskLog} defaultValue={editor?.session?.practiced_at ? tehranDate(new Date(editor.session.practiced_at)) : props.date} />
         <Field label="زمان تمرین · دقیقه"><Input name="duration" type="number" min="1" max="1440" defaultValue={editor?.session ? Math.max(1, Math.round(editor.session.duration_seconds / 60)) : ''} required inputMode="numeric" /></Field>
         <Field label="ارزیابی شخصی · اختیاری"><Select name="assessment" defaultValue={editor?.session?.self_assessment ?? ''}><option value="">بدون ارزیابی</option>{[1, 2, 3, 4, 5].map((score) => <option value={score} key={score}>{new Intl.NumberFormat('fa-IR').format(score)} از ۵</option>)}</Select></Field>
         <Field label="یادداشت · اختیاری"><Textarea name="notes" rows={2} maxLength={2000} defaultValue={editor?.session?.notes ?? ''} /></Field>
@@ -653,7 +651,7 @@ function PracticeDialogs(props: {
     </Dialog>
     <Dialog title="ثبت تمرین‌نکردن" open={missedOpen} onClose={props.onClose}>
       <form className="practice-form" onSubmit={props.onMissedSubmit}>
-        <p className="dialog-date">{dateLabel.format(new Date(`${props.date}T12:00:00+03:30`))}</p>
+        <p className="dialog-date">{formatJalaliDay(props.date)}</p>
         <Field label="دلیل"><Select name="reason" defaultValue={snapshot.missedDays[0]?.reason ?? 'time'}>{reasonOrder.map((reason) => <option value={reason} key={reason}>{reasonLabels[reason]}</option>)}</Select></Field>
         <Field label="یادداشت · اختیاری"><Textarea name="note" defaultValue={snapshot.missedDays[0]?.note ?? ''} maxLength={500} rows={2} /></Field>
         <div className="dialog-actions"><Button type="submit" disabled={props.busy}>ثبت وضعیت</Button><Button className="button-outline" onClick={props.onClose}>انصراف</Button></div>
@@ -706,12 +704,10 @@ function PersonalExerciseList({ userId, exercises, onReload }: { userId: string;
   </div>
 }
 
-function monthDayKeys(month: string) {
-  const [year = 0, monthNumber = 1] = month.split('-').map(Number)
-  const dayCount = new Date(Date.UTC(year, monthNumber, 0)).getUTCDate()
-  const today = tehranDate()
-  const lastDay = month < today.slice(0, 7) ? dayCount : month > today.slice(0, 7) ? 0 : Number(today.slice(-2))
-  return Array.from({ length: lastDay }, (_, index) => `${month}-${String(index + 1).padStart(2, '0')}`)
+function monthDayKeys(from: string, lastDay: string) {
+  const dates: string[] = []
+  for (let day = from; day <= lastDay; day = shiftISO(day, 1)) dates.push(day)
+  return dates
 }
 
 function HistoryPanel({ sessions, month, plannedByDate, missedDays, loading, readOnly, onMonth, onEdit, onDelete }: {
@@ -727,14 +723,18 @@ function HistoryPanel({ sessions, month, plannedByDate, missedDays, loading, rea
     const day = tehranDate(new Date(session.practiced_at))
     dailyTotals.set(day, (dailyTotals.get(day) ?? 0) + session.duration_seconds)
   }
-  const monthSessions = sessions.filter((session) => tehranDate(new Date(session.practiced_at)).startsWith(month))
+  const { from, until } = jalaliMonth(month)
+  const today = tehranDate()
+  const currentMonth = today >= from && today < until
+  const lastDay = currentMonth ? today : shiftISO(until, -1)
+  const monthSessions = sessions.filter((session) => {
+    const day = tehranDate(new Date(session.practiced_at))
+    return day >= from && day < until
+  })
   const total = monthSessions.reduce((sum, row) => sum + row.duration_seconds, 0)
   const averageRatings = monthSessions.filter((row) => row.self_assessment !== null)
   const average = averageRatings.length ? averageRatings.reduce((sum, row) => sum + (row.self_assessment ?? 0), 0) / averageRatings.length : null
-  const [year = 0, monthNumber = 1] = month.split('-').map(Number)
-  const monthDayCount = new Date(Date.UTC(year, monthNumber, 0)).getUTCDate()
-  const lastDay = month === tehranDate().slice(0, 7) ? Number(tehranDate().slice(-2)) : monthDayCount
-  const weekEndDate = new Date(Date.UTC(year, monthNumber - 1, lastDay, 12))
+  const weekEndDate = dateFromISO(lastDay)
   const weekStartDate = new Date(weekEndDate)
   weekStartDate.setUTCDate(weekStartDate.getUTCDate() - 6)
   const weekDays = Array.from({ length: 7 }, (_, index) => {
@@ -747,10 +747,10 @@ function HistoryPanel({ sessions, month, plannedByDate, missedDays, loading, rea
   const categoryTotals = new Map<PracticeCategory, number>()
   for (const session of monthSessions) categoryTotals.set(session.category, (categoryTotals.get(session.category) ?? 0) + session.duration_seconds)
   return <Card className="history-panel">
-    <div className="practice-section-heading"><div><p className="eyebrow"><History size={15} /> دفتر ثبت تمرین</p><h2>سوابق تمرین</h2></div><Input dir="ltr" type="month" value={month} max={tehranDate().slice(0, 7)} onChange={(event) => { if (event.target.value) onMonth(event.target.value) }} aria-label="ماه سوابق" /></div>
-    <div className="history-summary"><div><strong>{formatDuration(total)}</strong><span>مجموع تمرین ماه</span></div><div><strong>{formatDuration(weekTotal)}</strong><span>{month === tehranDate().slice(0, 7) ? 'هفت روز اخیر' : 'هفت روز پایانی ماه'}</span></div><div><strong>{average === null ? '—' : `${new Intl.NumberFormat('fa-IR', { maximumFractionDigits: 1 }).format(average)} از ۵`}</strong><span>ارزیابی شخصی</span></div></div>
+    <div className="practice-section-heading"><div><p className="eyebrow"><History size={15} /> دفتر ثبت تمرین</p><h2>سوابق تمرین</h2></div><JalaliPicker label="ماه سوابق" monthOnly value={month} max={tehranDate()} onChange={onMonth} /></div>
+    <div className="history-summary"><div><strong>{formatDuration(total)}</strong><span>مجموع تمرین ماه</span></div><div><strong>{formatDuration(weekTotal)}</strong><span>{currentMonth ? 'هفت روز اخیر' : 'هفت روز پایانی ماه'}</span></div><div><strong>{average === null ? '—' : `${new Intl.NumberFormat('fa-IR', { maximumFractionDigits: 1 }).format(average)} از ۵`}</strong><span>ارزیابی شخصی</span></div></div>
     {!loading && weekTotal > 0 && <figure className="history-chart">
-      <figcaption>{month === tehranDate().slice(0, 7) ? 'تمرین در هفت روز اخیر' : 'تمرین در هفت روز پایانی ماه'}</figcaption>
+      <figcaption>{currentMonth ? 'تمرین در هفت روز اخیر' : 'تمرین در هفت روز پایانی ماه'}</figcaption>
       <ol>{weekDays.map(({ day, seconds }) => {
         const label = new Intl.DateTimeFormat(LOCALE, { weekday: 'short', timeZone: TIME_ZONE }).format(day)
         return <li key={tehranDate(day)}>
@@ -761,13 +761,13 @@ function HistoryPanel({ sessions, month, plannedByDate, missedDays, loading, rea
     </figure>}
     <div className="category-summary">{categoryOrder.map((category) => <div key={category}><span>{categoryLabels[category]}</span><strong>{formatDuration(categoryTotals.get(category) ?? 0)}</strong></div>)}</div>
     {loading ? <p className="compact-empty" role="status">در حال بارگذاری سوابق تمرین…</p> : monthSessions.length ? monthSessions.map((session) => <SessionRow key={session.id} session={session} readOnly={readOnly} onEdit={() => onEdit(session)} onDelete={() => onDelete(session)} />) : <p className="compact-empty">برای این ماه تمرینی ثبت نشده است.</p>}
-    <details className="recent-history"><summary>روزهای ماه</summary>{monthDayKeys(month).reverse().map((date) => {
+    <details className="recent-history"><summary>روزهای ماه</summary>{monthDayKeys(from, lastDay).reverse().map((date) => {
       const seconds = dailyTotals.get(date) ?? 0
       const missed = missedDays.find((day) => day.practice_date === date)
       const status = seconds ? 'تمرین ثبت‌شده' : missed?.reason === 'planned_rest' ? 'استراحت برنامه‌ریزی‌شده' : missed ? `تمرین‌نکردن · ${reasonLabels[missed.reason]}` : 'فعالیت ثبت‌نشده'
       const planned = plannedByDate[date] ?? 0
       const totalLabel = planned ? `${formatDuration(seconds)} · ${formatDuration(planned)} برنامه` : seconds ? formatDuration(seconds) : '—'
-      return <div className="history-day" key={date}><span>{dateLabel.format(new Date(`${date}T12:00:00+03:30`))}<small>{status}</small></span><strong>{totalLabel}</strong></div>
+      return <div className="history-day" key={date}><span>{formatJalaliWeekday(dateFromISO(date))}<small>{status}</small></span><strong>{totalLabel}</strong></div>
     })}</details>
   </Card>
 }
@@ -852,7 +852,7 @@ function InstructorWorkspace({ userId, date, onDateChange, snapshot, onReload, o
   for (const session of snapshot.sessions) categoryTotals.set(session.category, (categoryTotals.get(session.category) ?? 0) + session.duration_seconds)
   return <div className="instructor-practice">
     <Card className="practice-overview instructor-overview">
-      <label className="instructor-date">روز مشاهده <Input dir="ltr" type="date" value={date} max={tehranDate()} onChange={(event) => { if (event.target.value) onDateChange(event.target.value) }} /></label>
+      <JalaliPicker label="روز مشاهده" value={date} max={tehranDate()} onChange={onDateChange} />
       <p className="eyebrow">گزارش روزانهٔ هنرجو</p><h2>{formatDuration(actual)} تمرین انجام‌شده</h2>
       <p>{formatDuration(planned)} برنامه‌ریزی‌شده · {snapshot.items.length} تمرین · {new Intl.NumberFormat('fa-IR').format(adherence ?? 0)}٪ پایبندی</p>
     </Card>

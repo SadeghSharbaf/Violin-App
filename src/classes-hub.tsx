@@ -2,7 +2,9 @@ import { CalendarDays, ClipboardList, MessageCircle, MessagesSquare, NotebookPen
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { FormEvent, ReactNode } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
-import { LOCALE, TIME_ZONE } from './config'
+import { LOCALE } from './config'
+import { formatJalaliDay as dateLabel, formatJalaliTime } from './jalali-date'
+import { JalaliPicker } from './jalali-picker'
 import type { CommunicationCounts, DirectMessage, InstructorNote, InstructorTask, PracticeCategory, Profile, QuestionStatus, QuestionThread, RelatedContent, TaskEvent, TaskStatus } from './database'
 import { addTaskPractice, changeQuestion, changeTask, emptyLinks, instructorNotes, markCommunication, messagePageSize, messages, questionReplies, questionThreads, refreshCommunication, relatedCatalog, saveNote, saveTask, sendMessage, taskData, useCommunication, writeQuestion } from './communication-data'
 import type { RelatedCatalog, TaskForm } from './communication-data'
@@ -20,9 +22,6 @@ const taskLabels:Record<TaskStatus|'edited'|'archived',string> = {
   completed:'تکمیل شده',cancelled:'لغو شده',edited:'ویرایش شده',archived:'بایگانی شده',
 }
 const noteLabels = {draft:'پیش‌نویس',published:'منتشر شده',archived:'بایگانی شده'}
-const stamp = new Intl.DateTimeFormat(LOCALE,{dateStyle:'medium',timeStyle:'short',timeZone:TIME_ZONE})
-const day = new Intl.DateTimeFormat(LOCALE,{dateStyle:'medium',timeZone:TIME_ZONE})
-const dateLabel = (iso:string) => day.format(new Date(iso+'T12:00:00+03:30'))
 const number = new Intl.NumberFormat(LOCALE)
 const field = (form:FormData,name:string) => String(form.get(name)??'').trim()
 const ref = (form:FormData,name:string) => field(form,name)||null
@@ -152,7 +151,7 @@ function Chat({person}:{person:Person}) {
       {data && !all.length && <p>هنوز پیامی ثبت نشده است.</p>}
       {all.map(row=><article key={row.id} className={row.sender_id===person.id?'chat-own':'chat-peer'}>
         <strong>{speaker(row.sender_id,person)}</strong><p className="communication-text">{row.body}</p>
-        <small>{stamp.format(new Date(row.created_at))}{row.sender_id===person.id && (row.read_at?' · خوانده شده':' · ارسال شده')}</small>
+        <small>{formatJalaliTime(new Date(row.created_at))}{row.sender_id===person.id && (row.read_at?' · خوانده شده':' · ارسال شده')}</small>
       </article>)}
     </div>
     <form className="practice-form" onSubmit={(event)=>{
@@ -175,10 +174,10 @@ function QuestionEntry({thread,person,catalog}:{thread:QuestionThread;person:Per
     ...(data??[]).filter(row=>row.author_id!==person.id&&!row.read_at).map(row=>row.id)]
   const receiptError=useReceipts('questions',unseen)
   return <div className="feedback-stack">
-    <p className="feedback-meta">{speaker(thread.author_id,person)} · {stamp.format(new Date(thread.created_at))}</p>
+    <p className="feedback-meta">{speaker(thread.author_id,person)} · {formatJalaliTime(new Date(thread.created_at))}</p>
     <p className="communication-text">{thread.body}</p><Related item={thread} catalog={catalog}/>
     {(data??[]).map(row=><article className="feedback-criticism" key={row.id}>
-      <strong>{speaker(row.author_id,person)} · {stamp.format(new Date(row.created_at))}</strong>
+      <strong>{speaker(row.author_id,person)} · {formatJalaliTime(new Date(row.created_at))}</strong>
       <p className="communication-text">{row.body}</p>
     </article>)}
     {!data&&!error && <p role="status">در حال دریافت پاسخ‌ها…</p>}
@@ -253,7 +252,7 @@ function NoteEntry({note,person,catalog}:{note:InstructorNote;person:Person;cata
   const unseen=person.role==='student'&&!note.read_at?[note.id]:[]
   const receiptError=useReceipts('notes',unseen)
   return <div className="feedback-stack">
-    <p className="feedback-meta">مدرس · {stamp.format(new Date(note.published_at??note.created_at))}</p>
+    <p className="feedback-meta">مدرس · {formatJalaliTime(new Date(note.published_at??note.created_at))}</p>
     <p className="communication-text">{note.body}</p><Related item={note} catalog={catalog}/>
     <ReceiptButton section="notes" ids={unseen} shown={receiptError}/>
     {person.role==='instructor'&&note.status==='published'&&<Button className="button-outline" disabled={action.busy}
@@ -307,7 +306,7 @@ function TaskEditor({task,catalog,close}:{task?:InstructorTask;catalog?:RelatedC
       <Field label="شرح"><Textarea name="description" rows={2} defaultValue={task?.description} maxLength={5000}/></Field>
       <Field label="دستور انجام"><Textarea name="instructions" rows={3} defaultValue={task?.instructions} maxLength={5000}/></Field>
       <div className="feedback-pair">
-        <Field label="مهلت (اختیاری)"><Input type="date" name="due" dir="ltr" defaultValue={task?.due_on??''}/></Field>
+        <JalaliPicker label="مهلت (اختیاری)" name="due" defaultValue={task?.due_on ?? ''} optional />
         <Field label="مدت تقریبی به دقیقه"><Input type="number" name="minutes" min={1} max={480} defaultValue={task?.estimated_minutes??''}/></Field>
       </div>
       <Field label="دسته‌بندی"><Select name="category" defaultValue={task?.category??''}><option value="">بدون دسته</option>
@@ -340,7 +339,7 @@ function TaskEntry({task,events,person,catalog,edit}:{task:InstructorTask;events
   const actionButton=(status:TaskStatus|'archived',text=taskLabels[status])=>
     <Button className="button-outline" disabled={action.busy} onClick={()=>change(status)}>{text}</Button>
   return <div className="feedback-stack">
-    <p className="feedback-meta">{stamp.format(new Date(task.created_at))}{task.due_on&&' · مهلت '+dateLabel(task.due_on)}
+    <p className="feedback-meta">{formatJalaliTime(new Date(task.created_at))}{task.due_on&&' · مهلت '+dateLabel(task.due_on)}
       {task.estimated_minutes&&' · '+formatDuration(task.estimated_minutes*60)}{task.category&&' · '+categoryLabels[task.category]}</p>
     {task.description&&<p className="communication-text">{task.description}</p>}
     {task.instructions&&<p className="communication-text">{task.instructions}</p>}
@@ -364,7 +363,7 @@ function TaskEntry({task,events,person,catalog,edit}:{task:InstructorTask;events
     </div>}
     <details><summary>تاریخچهٔ وضعیت</summary>
       <ol className="feedback-timeline">{events.map(row=><li key={row.id}><strong>{taskLabels[row.action]}</strong>
-        <p className="feedback-meta">{speaker(row.actor_id,person)} · {stamp.format(new Date(row.created_at))}</p>
+        <p className="feedback-meta">{speaker(row.actor_id,person)} · {formatJalaliTime(new Date(row.created_at))}</p>
         {row.note&&<p className="communication-text">{row.note}</p>}
       </li>)}</ol>
     </details>

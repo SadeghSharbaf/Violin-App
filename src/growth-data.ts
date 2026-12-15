@@ -1,5 +1,5 @@
 import { client } from './auth'
-import { LOCALE, TIME_ZONE } from './config'
+import { TIME_ZONE } from './config'
 import type { DailyPlan, DailyPracticeItem, GoalAction, Mistake, MistakeEvent, MistakeObservation, MonthlyGoal, PracticeCategory, PracticeSession, Role, WeeklyLesson } from './database'
 import { recurrence } from './feedback-data'
 import { tehranDate } from './practice-data'
@@ -7,7 +7,7 @@ import { summarizePractice } from './practice-metrics'
 
 export type Period = 'week' | 'month' | 'quarter'
 export const periodLabels: Record<Period,string> = { week: 'هفته', month: 'ماه', quarter: 'سه ماه' }
-export const dateLabel = (day: string) => new Intl.DateTimeFormat(LOCALE, { dateStyle: 'medium', timeZone: TIME_ZONE }).format(new Date(day + 'T12:00:00+03:30'))
+export { formatJalaliDay as dateLabel } from './jalali-date'
 
 function shift(day: string, days: number) {
   const date = new Date(day + 'T12:00:00+03:30')

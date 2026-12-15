@@ -1,14 +1,13 @@
 import { CalendarDays, ChevronLeft, ClipboardCheck, ListChecks } from 'lucide-react'
 import { Link } from 'react-router-dom'
-import { LOCALE, TIME_ZONE } from './config'
+import { LOCALE } from './config'
+import { formatJalaliDay as dateLabel } from './jalali-date'
 import type { Role } from './database'
 import { recurrence, recurrenceLabel, useTeachingSummary } from './feedback-data'
 import { formatDuration } from './practice-data'
-import { Button, Card } from './ui'
+import { Button } from './ui'
 
 const number = new Intl.NumberFormat(LOCALE)
-const dateFormat = new Intl.DateTimeFormat(LOCALE, { dateStyle: 'medium', timeZone: TIME_ZONE })
-const dateLabel = (value: string) => dateFormat.format(new Date(value + 'T12:00:00+03:30'))
 
 export function TeachingSummary({ role }: { role: Role }) {
   const { data, error, refresh } = useTeachingSummary(role)
@@ -22,27 +21,29 @@ export function TeachingSummary({ role }: { role: Role }) {
   const upcoming = data.upcoming
   const corrections = data.exercises
   return <div className="teaching-summary feedback-stack">
-    <Card className="feedback-card">
-      <h2 className="feedback-icon-title"><ListChecks size={20} aria-hidden="true" />اشتباه‌های فعال</h2>
+    <section className="teacher-summary-row">
+      <h3 className="feedback-icon-title"><ListChecks size={20} aria-hidden="true" />اشتباه‌های فعال</h3>
       <p className="feedback-meta">{number.format(active.length)} فعال · {number.format(awaiting.length)} در انتظار بررسی</p>
+      {important.length > 0 && <details className="teacher-details"><summary>مرور اشتباه‌ها</summary>
       {important.map(({ item, current, total }) => <Link className="feedback-link" key={item.id} to={'/journal?mistake=' + item.id}>
         {item.title} · {item.status === 'awaiting_review' ? 'در انتظار بررسی استاد' : recurrenceLabel(total, current)}
       </Link>)}
+      </details>}
       <Link className="feedback-link summary-action" to="/journal">بانک اشتباهات<ChevronLeft size={17} aria-hidden="true" /></Link>
-    </Card>
-    {!!corrections.length && <Card className="feedback-card"><h2>تمرین‌های اصلاحی جاری</h2>
+    </section>
+    {!!corrections.length && <details className="teacher-summary-row teacher-details"><summary>تمرین‌های اصلاحی جاری</summary>
       {corrections.map((row) => <Link key={row.id} className="feedback-link" to={'/journal?mistake=' + row.mistake_id}>
         {row.title} · {formatDuration(row.recommended_seconds)}
       </Link>)}
-    </Card>}
-    <Card className="feedback-card">
-      <h2 className="feedback-icon-title"><ClipboardCheck size={20} aria-hidden="true" />آخرین ارزیابی مدرس</h2>
+    </details>}
+    <section className="teacher-summary-row">
+      <h3 className="feedback-icon-title"><ClipboardCheck size={20} aria-hidden="true" />آخرین ارزیابی مدرس</h3>
       {latest && latest.score !== null ? <p>{dateLabel(latest.lesson_date)} · {number.format(latest.score)} از ۱۰</p>
         : <p className="feedback-meta">هنوز ارزیابی نهایی ثبت نشده است.</p>}
       <Link className="feedback-link summary-action" to="/lessons">تاریخچهٔ کلاس‌ها<ChevronLeft size={17} aria-hidden="true" /></Link>
-    </Card>
-    {role === 'instructor' && <Card className="feedback-card">
-      <h2 className="feedback-icon-title"><CalendarDays size={20} aria-hidden="true" />جلسهٔ پیش‌رو</h2>
+    </section>
+    {role === 'instructor' && <section className="teacher-summary-row">
+      <h3 className="feedback-icon-title"><CalendarDays size={20} aria-hidden="true" />جلسهٔ پیش‌رو</h3>
       <p>{upcoming ? dateLabel(upcoming.lesson_date) : 'زمان جلسه هنوز ثبت نشده است.'}</p>
       <div className="feedback-actions">
         <Link className="feedback-link" to="/lessons?new=1">ثبت جلسه جدید</Link>
@@ -50,6 +51,6 @@ export function TeachingSummary({ role }: { role: Role }) {
         <Link className="feedback-link" to="/journal">بررسی اشتباهات</Link>
         <Link className="feedback-link" to={active[0] ? '/journal?mistake=' + active[0].id : '/journal'}>تعریف تمرین اصلاحی</Link>
       </div>
-    </Card>}
+    </section>}
   </div>
 }

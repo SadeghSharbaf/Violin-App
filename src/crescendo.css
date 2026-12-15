@@ -512,3 +512,125 @@ body:has(.practice-dialog[open]) { overflow: hidden; }
 .growth-legend li { display: flex; align-items: center; gap: .35rem; }
 .growth-legend span { inline-size: .75rem; block-size: .75rem; border-radius: .2rem; background: #b77832; }
 .growth-legend li + li span { background: #dfc79e; border: 1px solid #b69a70; }
+/* Compact home and shared action hierarchy */
+:root {
+  --color-paper: #faf7f0;
+  --color-warm-border: #e9e1d5;
+  --glass-fill: linear-gradient(155deg, #fffdfa, #fbf7f0);
+}
+.journal { background: radial-gradient(ellipse at 18% 0%, #faeedb, transparent 45%), var(--color-paper); }
+.home-greeting { padding-block: 1.15rem .8rem; }
+.home-greeting .ornament { margin-block-start: 0; }
+.button { min-block-size: 2.75rem; border-radius: .75rem; }
+.button-outline, .quiet-add, .outline-action { background: #fffdfa; box-shadow: none; }
+.button-outline:hover:not(:disabled), .quiet-add:hover:not(:disabled) { background: #f7eddd; }
+.button-text {
+  color: var(--violin-wood);
+  background: transparent;
+  border-color: transparent;
+  box-shadow: none;
+}
+.button-text:hover:not(:disabled), .button-text:active:not(:disabled) {
+  background: #f8eddb;
+  box-shadow: none;
+}
+.button.icon-button, .exercise-tools > .exercise-more { border-radius: 50%; }
+.overview-start { border-radius: 2rem; }
+.student-dashboard .exercise-row {
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: .55rem;
+  padding: .65rem .5rem;
+  border: 0;
+  border-block-end: 1px solid var(--color-warm-border);
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+.student-dashboard .exercise-emblem { display: none; }
+.student-dashboard .exercise-tools { grid-column: auto; flex-wrap: nowrap; gap: .1rem; }
+.student-dashboard .exercise-title { align-items: baseline; }
+.exercise-title small { font-size: .73rem; color: var(--color-muted-ink); }
+.student-dashboard .exercise-progress small { overflow-wrap: anywhere; }
+.student-dashboard .exercise-progress .completion-label { grid-column: 1 / -1; }
+.round-play {
+  display: grid;
+  place-items: center;
+  inline-size: 2.85rem;
+  block-size: 2.85rem;
+  flex: none;
+  border-radius: 50%;
+  border-color: #d7a464;
+  box-shadow: inset 0 1px 1px #fff3d4, 0 2px 6px #603a2421;
+  transition: transform 150ms ease, filter 150ms ease;
+}
+.round-play:active:not(:disabled) { transform: scale(.93); }
+.round-play:focus-visible { outline-offset: 3px; }
+.plan-footer { display: flex; flex-wrap: wrap; border: 0; padding-block-start: .25rem; }
+.plan-footer > :first-child { border-style: solid; }
+.home-teacher { display: grid; align-content: start; gap: .75rem; padding: 1rem; }
+.home-teacher h2 { font-size: 1.12rem; font-weight: 720; }
+.teacher-focus { display: flex; align-items: start; gap: .55rem; padding: .65rem; border-radius: .7rem; background: #faf2e5; }
+.teacher-focus svg { flex: none; color: var(--color-bronze); stroke-width: 1.7; }
+.teacher-focus h3 { font-weight: 700; }
+.teacher-focus p { color: var(--color-muted-ink); overflow-wrap: anywhere; }
+.home-teacher .teaching-summary { display: grid; gap: 0; }
+.teacher-summary-row, .teacher-recommendations {
+  display: grid;
+  gap: .3rem;
+  padding-block: .6rem;
+  border-block-start: 1px solid var(--color-warm-border);
+}
+.teacher-summary-row h3 { font-size: .95rem; font-weight: 680; }
+.teacher-details > summary, .teacher-recommendations > summary { display: list-item; cursor: pointer; min-block-size: 2.75rem; padding-block: .5rem; }
+.teacher-details > a { display: block; padding-block: .45rem; }
+.home-teacher .summary-action { min-block-size: 2.75rem; }
+.growth-content .growth-chart-controls { align-items: end; }
+.growth-headline-metrics > div { background: #faf4e9; }
+.growth-headline-metrics > div:last-child { background: #f8ead2; }
+.growth-headline-metrics dd small { display: block; color: var(--color-muted-ink); font-size: .68rem; }
+.nav-link { padding-inline: .12rem; gap: .18rem; }
+.nav-icon { stroke-width: 1.7; }
+@media (min-width: 32rem) {
+  .student-dashboard .exercise-row { grid-template-columns: 2.45rem minmax(0, 1fr) auto; gap: .7rem; }
+  .student-dashboard .exercise-emblem { display: grid; }
+}
+@media (min-width: 51rem) {
+  .student-dashboard > .home-teacher { grid-column: 2; }
+  .student-dashboard > .daily-plan { grid-column: 1; }
+}
+
+/* Jalali date fields use native selects and submit ISO values. */
+.jalali-field { display: grid; min-inline-size: 0; gap: .25rem; align-self: start; }
+.jalali-label, .jalali-parts label { color: var(--color-muted-ink); font-size: .82rem; font-weight: 600; }
+.jalali-trigger { justify-content: flex-start; text-align: start; }
+.jalali-trigger svg { flex: none; }
+.jalali-static { min-block-size: 2.75rem; padding: .55rem .65rem; }
+.jalali-editor {
+  display: grid;
+  min-inline-size: 0;
+  gap: .55rem;
+  padding: .6rem;
+  border: 1px solid var(--color-warm-border);
+  border-radius: .75rem;
+  color: var(--espresso);
+  background: var(--color-ivory);
+  --color-muted-ink: #695747;
+}
+.jalali-parts { display: flex; flex-wrap: wrap; gap: .35rem; }
+.jalali-parts label { display: grid; min-inline-size: 0; flex: 1 1 4.1rem; }
+.jalali-parts select {
+  inline-size: 100%;
+  min-block-size: 2.75rem;
+  padding-inline: .35rem;
+  border: 1px solid var(--color-warm-border);
+  border-radius: .55rem;
+  background: #fff;
+  color: var(--espresso);
+  font-size: 1rem;
+}
+.jalali-actions { display: flex; flex-wrap: wrap; gap: .35rem; }
+.jalali-actions .button { padding-inline: .6rem; }
+.overview-actions .jalali-field { flex: 0 1 auto; }
+.overview-actions .jalali-field:has(.jalali-editor) { flex-basis: 100%; max-inline-size: 24rem; }
+.growth-chart ol { overflow: clip; }

@@ -2,7 +2,9 @@ import { useRef, useState } from 'react'
 import type { FormEvent, ReactNode } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { CalendarDays, Plus, Target } from 'lucide-react'
-import { LOCALE, TIME_ZONE } from './config'
+import { LOCALE } from './config'
+import { formatJalaliDay as dateLabel, formatJalaliTime } from './jalali-date'
+import { JalaliPicker } from './jalali-picker'
 import type { CriticismDraft, InstructorExercise, LessonStatus, Mistake, MistakeAction, MistakeStatus, PracticeCategory, Role, WeeklyLesson } from './database'
 import { addCorrection, recurrence, recurrenceLabel, recommendCorrection, saveLesson, transitionMistake, useFeedback } from './feedback-data'
 import type { Feedback, LessonForm } from './feedback-data'
@@ -10,9 +12,6 @@ import { categoryLabels, formatDuration, tehranDate } from './practice-data'
 import { Badge, Button, Card, Dialog, Input, Select, Textarea } from './ui'
 
 const number = new Intl.NumberFormat(LOCALE)
-const dateFormat = new Intl.DateTimeFormat(LOCALE, { dateStyle: 'medium', timeZone: TIME_ZONE })
-const eventFormat = new Intl.DateTimeFormat(LOCALE, { dateStyle: 'medium', timeStyle: 'short', timeZone: TIME_ZONE })
-const dateLabel = (value: string) => dateFormat.format(new Date(value + 'T12:00:00+03:30'))
 const lessonLabels: Record<LessonStatus, string> = { scheduled: 'برنامه‌ریزی‌شده', draft: 'پیش‌نویس', completed: 'تکمیل‌شده', canceled: 'لغوشده' }
 const mistakeLabels: Record<MistakeStatus, string> = {
   unresolved: 'اصلاح نشده', in_progress: 'در حال اصلاح', awaiting_review: 'در انتظار بررسی استاد', resolved: 'اصلاح شده',
@@ -98,7 +97,7 @@ function CriticismFields({ row, index, data, update, remove }: {
       <p>{selected.description}</p>
       {selected.instruction && <p>{selected.instruction}</p>}
       {previous.map((item) => <p className="feedback-meta" key={item.id}>
-        {eventFormat.format(new Date(item.created_at))} · {item.explanation}
+        {formatJalaliTime(new Date(item.created_at))} · {item.explanation}
       </p>)}
     </details>}
     <Field label="عنوان مشاهده"><Input maxLength={120} value={row.title} onChange={(event) => update({ title: event.target.value })} /></Field>
@@ -136,10 +135,9 @@ function LessonEditor({ lesson, data, close, saved, criticism }: { lesson: Weekl
   return <Dialog title={lesson ? 'ویرایش جلسه' : 'ثبت جلسه جدید'} open onClose={() => { if (!busy) close() }}>
     <form className="practice-form" onSubmit={(event) => event.preventDefault()} aria-busy={busy}>
       <div className="feedback-pair">
-        <Field label="یکشنبهٔ هفتهٔ جلسه"><Input dir="ltr" type="date" value={form.week} disabled={Boolean(lesson)} onChange={(event) => update({ week: event.target.value })} /></Field>
-        <Field label="تاریخ برگزاری"><Input dir="ltr" type="date" value={form.date} onChange={(event) => update({ date: event.target.value })} /></Field>
+        <JalaliPicker label="یکشنبهٔ هفتهٔ جلسه" value={form.week} disabled={Boolean(lesson)} onChange={(week) => update({ week })} />
+        <JalaliPicker label="تاریخ برگزاری" value={form.date} onChange={(date) => update({ date })} />
       </div>
-      {form.date && <p className="dialog-date">{dateLabel(form.date)}</p>}
       <div className="feedback-score">
         <strong>{form.score === null ? '—' : number.format(form.score)}</strong>
         <Field label="امتیاز کلی از ۱۰"><Select value={form.score ?? ''} onChange={(event) => update({ score: event.target.value === '' ? null : Number(event.target.value) })}>
@@ -307,7 +305,7 @@ function MistakeDetails({ item, role, userId, data, refresh }: {
       <div><dt>تمرین مرتبط</dt><dd>{formatDuration(seconds)}</dd></div>
     </dl>
     <p className="feedback-meta">نخستین مشاهده {dateLabel(item.first_observed)} · تازه‌ترین مشاهده {dateLabel(item.last_observed)}</p>
-    {item.resolved_at && <p className="feedback-meta">تأیید اصلاح {eventFormat.format(new Date(item.resolved_at))}</p>}
+    {item.resolved_at && <p className="feedback-meta">تأیید اصلاح {formatJalaliTime(new Date(item.resolved_at))}</p>}
     {item.instruction && <p><b>راهنمای فعلی</b> · {item.instruction}</p>}
     <MistakeControls item={item} role={role} data={data} busy={busy} run={run} />
     <h3>تمرین‌های اصلاحی</h3>
@@ -334,7 +332,7 @@ function MistakeDetails({ item, role, userId, data, refresh }: {
       {events.map((event) => {
         const lesson = data.lessons.find((entry) => entry.id === event.lesson_id)
         return <li key={event.id}><strong>{eventLabels[event.event_type]}</strong><p className="feedback-meta">
-          {event.actor_id === item.student_id ? 'هنرجو' : 'مدرس'} · {eventFormat.format(new Date(event.created_at))}
+          {event.actor_id === item.student_id ? 'هنرجو' : 'مدرس'} · {formatJalaliTime(new Date(event.created_at))}
           {lesson && ' · جلسهٔ ' + dateLabel(lesson.lesson_date)}</p>{event.note && <p>{event.note}</p>}</li>
       })}
     </ol></details>

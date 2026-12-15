@@ -5,7 +5,8 @@ import { Link, Navigate, Route, Routes, useLocation } from 'react-router-dom'
 import { PracticeWorkspace } from './practice'
 import { LoadBoundary } from './load-boundary'
 import { unread, useCommunication } from './communication-data'
-import { APP_SUBTITLE, LOCALE, TIME_ZONE } from './config'
+import { APP_SUBTITLE, LOCALE } from './config'
+import { formatJalaliWeekday } from './jalali-date'
 import type { Profile, Role } from './database'
 import { AccountMenu, Badge, BrandMark, Ornament, Wordmark } from './ui'
 
@@ -27,7 +28,7 @@ function JournalHome({ role, userId, name }: { role: Role; userId: string; name:
   return <>
     <div className="home-greeting">
       <h1>سلام، <bdi>{name}</bdi></h1>
-      <p><CalendarDays size={17} aria-hidden="true" />{new Intl.DateTimeFormat(LOCALE, { dateStyle: 'full', timeZone: TIME_ZONE }).format(new Date())}</p>
+      <p><CalendarDays size={17} aria-hidden="true" />{formatJalaliWeekday(new Date())}</p>
       <Ornament />
     </div>
     <PracticeWorkspace userId={userId} role={role} />

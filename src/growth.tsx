@@ -6,6 +6,7 @@ import { LOCALE, TIME_ZONE } from './config'
 import type { GoalAction, GoalStatus, MonthlyGoal, PracticeCategory, Role } from './database'
 import { actOnGoal, dateLabel, exerciseSeries, growthRange, growthStudent, loadGrowth, loadMistakeGrowth, periodLabels, practiceBars, saveGoal } from './growth-data'
 import type { GoalDraft, Period } from './growth-data'
+import { JalaliPicker } from './jalali-picker'
 import { GrowthPeriods } from './growth-periods'
 import { categoryLabels, formatDuration, tehranDate } from './practice-data'
 import { PracticeWorkspace } from './practice'
@@ -31,7 +32,7 @@ function Field({ label, children }: { label: string; children: ReactNode }) {
   return <label className="practice-field"><span>{label}</span>{children}</label>
 }
 
-function Bars({ title, values, max }: { title: string; values: { key: string; label: string; value: number; text: string; planned?:number }[]; max: number }) {
+function Bars({ title, values, max }: { title: string; values: { key: string; label: string; day?: string; value: number; text: string; planned?:number }[]; max: number }) {
   const dense = values.length > 10
   const tickInterval = Math.ceil(values.length / 6)
   return <figure className="growth-chart">
@@ -43,7 +44,7 @@ function Bars({ title, values, max }: { title: string; values: { key: string; la
           <span style={{ height: Math.max(0,entry.value / max * 100) + '%' }} />
           {entry.planned!==undefined&&<span className="planned-bar" style={{height:entry.planned/max*100+'%'}}/>}
         </span>
-        <small aria-hidden="true">{dense ? chartDay.format(new Date(entry.key + 'T12:00:00+03:30')) : entry.label}</small>
+        <small aria-hidden="true">{dense && entry.day ? chartDay.format(new Date(entry.day + 'T12:00:00+03:30')) : entry.label}</small>
       </li>)}
     </ol>
     <details className="growth-chart-values">
@@ -88,7 +89,7 @@ function PracticeChart({data,range,period}:{data:Data;range:Range;period:Period}
       <Field label="نمای نمودار"><Select value={mode} onChange={(event)=>{
         const value=event.target.value
         if(value==='all'||value==='category'||value==='exercise')setMode(value)
-      }}><option value="all">همهٔ تمرین‌ها</option><option value="category">دستهٔ تمرین</option><option value="exercise">تمرین مشخص و مقایسه با برنامه</option></Select></Field>
+      }}><option value="all">همهٔ تمرین‌ها</option><option value="category">دستهٔ تمرین</option><option value="exercise">تمرین مشخص</option></Select></Field>
       {mode==='category'&&<Field label="دسته"><Select value={category} onChange={(event)=>{
         const name=categoryList.find(item=>item===event.target.value)
         if(name)setCategory(name)
@@ -107,7 +108,7 @@ function PracticeChart({data,range,period}:{data:Data;range:Range;period:Period}
     </ul>}
     {actualCount||planned.length?<Bars title={daily?'مدت تمرین روزانه':'مدت تمرین در هر گروه هفت‌روزه'} max={maximum} values={bars.map((bar)=>{
       const expected=perBucket.get(bar.day)
-      return {key:bar.day,label:dateLabel(bar.day),value:bar.seconds,planned:expected,
+      return {key:bar.day,day:bar.day,label:dateLabel(bar.day),value:bar.seconds,planned:expected,
         text:formatDuration(bar.seconds)+(expected===undefined?'':' واقعی · '+formatDuration(expected)+' برنامه')}
     })}/>:<p className="feedback-meta">برای این انتخاب تمرینی در بازه ثبت نشده است.</p>}
   </>
@@ -140,7 +141,7 @@ function ScoreReport({ data }: { data: Data }) {
       <div><dt>کمترین / بیشترین</dt><dd>{number.format(Math.min(...scores.map((row) => row.score)))} / {number.format(Math.max(...scores.map((row) => row.score)))}</dd></div>
       <div><dt>تغییر از اولین نمرهٔ بازه</dt><dd>{scores.length < 2 ? '—' : (change > 0 ? '+' : '') + number.format(change)}</dd></div>
     </dl>
-    <Bars title="امتیاز جلسه‌ها از ۱۰" max={10} values={scores.map((row) => ({ key: row.id, label: dateLabel(row.lesson_date), text: number.format(row.score), value: row.score }))} />
+    <Bars title="امتیاز جلسه‌ها از ۱۰" max={10} values={scores.map((row) => ({ key: row.id, day: row.lesson_date, label: dateLabel(row.lesson_date), text: number.format(row.score), value: row.score }))} />
   </>
 }
 
@@ -205,8 +206,8 @@ function GoalEditor({ goal, range, role, close, saved }: { goal?: MonthlyGoal; r
         {categoryList.map((category) => <option value={category} key={category}>{categoryLabels[category]}</option>)}
       </Select></Field>
       <div className="feedback-pair">
-        <Field label="آغاز"><Input type="date" name="starts" defaultValue={goal?.starts_on ?? range.month} required /></Field>
-        <Field label="پایان"><Input type="date" name="ends" defaultValue={goal?.ends_on ?? range.monthEnd} required /></Field>
+        <JalaliPicker label="آغاز" name="starts" defaultValue={goal?.starts_on ?? range.month} />
+        <JalaliPicker label="پایان" name="ends" defaultValue={goal?.ends_on ?? range.monthEnd} />
       </div>
       <Field label="معیار موفقیت"><Textarea name="criteria" rows={2} defaultValue={goal?.criteria} maxLength={1500} /></Field>
       <Field label="هدف زمانی به دقیقه (اختیاری)"><Input name="minutes" type="number" min={1} max={44640} defaultValue={goal?.target_minutes ?? ''} /></Field>
@@ -301,7 +302,9 @@ export default function Growth({ role, userId }: { role: Role; userId: string })
           <div><dt><Clock3 aria-hidden="true" />تمرین واقعی</dt><dd>{formatDuration(data.metrics.actual)}</dd></div>
           <div><dt><Gauge aria-hidden="true" />پایبندی به برنامه</dt><dd>{data.metrics.adherence === null ? '—' : number.format(data.metrics.adherence) + '٪'}</dd></div>
           <div><dt><Target aria-hidden="true" />{period === 'week' ? 'میانگین روزانهٔ هفته' : 'زمان برنامه'}</dt>
-            <dd>{period === 'week' ? number.format(data.metrics.actual / 60 / range.days) + ' دقیقه' : formatDuration(data.metrics.planned)}</dd></div>
+            <dd>{period === 'week' ? number.format(data.metrics.actual / 60 / range.days) + ' دقیقه' : formatDuration(data.metrics.planned)}
+              {period === 'week' && <small>{number.format(range.days)} روز در محاسبه</small>}
+            </dd></div>
         </dl>
         <PracticeChart data={data} range={range} period={period}/>
       </Card>
