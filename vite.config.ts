@@ -10,7 +10,17 @@ import type { Plugin } from 'vite'
 const packageInfo: { version: string } = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8'))
 
 function offlineShell(): Plugin {
-  const publicFiles = ['manifest.webmanifest', 'icons/crescendo-192.png', 'icons/crescendo-512.png', 'icons/crescendo-maskable.png', 'icons/apple-touch-icon.png']
+  const publicFiles = [
+    'manifest.webmanifest',
+    'icons/crescendo-violin-16.png',
+    'icons/crescendo-violin-32.png',
+    'icons/crescendo-violin-48.png',
+    'icons/crescendo-violin-apple-180.png',
+    'icons/crescendo-violin-192.png',
+    'icons/crescendo-violin-512.png',
+    'icons/crescendo-violin-maskable-512.png',
+    'icons/crescendo-violin.ico',
+  ]
   return {
     name: 'crescendo-offline-shell',
     apply: 'build',
