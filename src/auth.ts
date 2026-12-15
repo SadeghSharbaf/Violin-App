@@ -18,12 +18,14 @@ type CheckedAccess = Extract<Access, { userId: string }>
 
 export function useAccess() {
   const [userId, setUserId] = useState<string | null>()
+  const [email, setEmail] = useState<string>()
   const [checked, setChecked] = useState<CheckedAccess | null>(null)
   const [revision, setRevision] = useState(0)
 
   useEffect(() => {
     const subscription = client?.auth.onAuthStateChange((event, session) => {
       const nextId = session?.user.id ?? null
+      setEmail(session?.user.email)
       setUserId(nextId)
       if (!nextId || event === 'TOKEN_REFRESHED') setChecked(null)
       if (nextId && event === 'TOKEN_REFRESHED') setRevision((value) => value + 1)
@@ -67,7 +69,7 @@ export function useAccess() {
   else if (userId === null) access = { kind: 'signed-out' }
   else if (checked && checked.userId === userId) access = checked
 
-  return { access, retry }
+  return { access, retry, email }
 }
 
 export async function signIn(email: string, password: string): Promise<string | null> {
@@ -94,4 +96,30 @@ export async function signOut(): Promise<string | null> {
     return 'خروج انجام نشد. دوباره تلاش کنید.'
   }
   return 'خروج انجام نشد. دوباره تلاش کنید.'
+}
+
+export async function changePassword(userId: string, current: string, password: string) {
+  const failed = 'تغییر رمز انجام نشد. اتصال خود را بررسی و دوباره تلاش کنید.'
+  const expired = 'نشست حساب تغییر کرده است. دوباره وارد شوید.'
+  const limited = 'تعداد تلاش‌ها زیاد است. کمی بعد دوباره تلاش کنید.'
+  if (!client) return failed
+  try {
+    const { data: { user }, error } = await client.auth.getUser()
+    if (error || user?.id !== userId || !user.email) return expired
+
+    const verified = await client.auth.signInWithPassword({ email: user.email, password: current })
+    if (verified.error) {
+      if (verified.error.status === 429) return limited
+      return verified.error.code === 'invalid_credentials' ? 'رمز عبور فعلی درست نیست.' : failed
+    }
+    if (verified.data.user.id !== userId) return expired
+    const result = await client.auth.updateUser({ current_password: current, password })
+    if (!result.error) return result.data.user.id === userId ? null : expired
+    if (result.error.status === 429) return limited
+    if (result.error.code === 'weak_password') return 'رمز جدید با شرایط امنیتی حساب سازگار نیست. رمز قوی‌تری انتخاب کنید.'
+    if (result.error.code === 'same_password') return 'رمز جدید باید با رمز فعلی متفاوت باشد.'
+    return failed
+  } catch {
+    return failed
+  }
 }

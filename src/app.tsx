@@ -8,7 +8,7 @@ import { Button } from './ui'
 const Journal = lazy(() => import('./journal'))
 
 export function App() {
-  const { access, retry } = useAccess()
+  const { access, retry, email } = useAccess()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const { pathname } = useLocation()
@@ -49,7 +49,7 @@ export function App() {
     case 'authorized':
       if (pathname === '/login') return <Navigate to="/" replace />
       return <LoadBoundary><Suspense fallback={<Entrance><p className="entrance-content" role="status">در حال باز کردن دفتر…</p></Entrance>}>
-        <Journal key={access.profile.id} profile={access.profile} busy={busy} error={error} onSignOut={() => void leave()} />
+        <Journal email={email} key={access.profile.id} profile={access.profile} busy={busy} error={error} onSignOut={() => void leave()} />
       </Suspense></LoadBoundary>
   }
 }

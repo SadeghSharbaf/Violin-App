@@ -1,7 +1,7 @@
-import { CalendarDays, ClipboardList, MessageCircle, MessagesSquare, NotebookPen } from 'lucide-react'
+import { CalendarDays, ClipboardList, MessagesSquare, NotebookPen } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { FormEvent, ReactNode } from 'react'
-import { Link, useSearchParams } from 'react-router-dom'
+import { Link, Navigate, useSearchParams } from 'react-router-dom'
 import { LOCALE } from './config'
 import { formatJalaliDay as dateLabel, formatJalaliTime } from './jalali-date'
 import { JalaliPicker } from './jalali-picker'
@@ -13,9 +13,9 @@ import { categoryLabels, formatDuration } from './practice-data'
 import { Badge, Button, Card, Dialog, Input, Select, Textarea } from './ui'
 
 type Person = Pick<Profile,'id'|'role'>
-type Tab = 'lessons'|keyof CommunicationCounts
-const tabIcons = { lessons: CalendarDays, chat: MessageCircle, questions: MessagesSquare, notes: NotebookPen, tasks: ClipboardList }
-const labels: Record<Tab,string> = { lessons:'جلسه‌ها', chat:'گفتگو', questions:'پرسش و پاسخ', notes:'یادداشت‌های استاد', tasks:'تمرین‌های اختصاصی' }
+type Tab = 'lessons' | Exclude<keyof CommunicationCounts, 'chat'>
+const tabIcons = { lessons: CalendarDays, questions: MessagesSquare, notes: NotebookPen, tasks: ClipboardList }
+const labels: Record<Tab,string> = { lessons:'جلسه‌ها', questions:'پرسش و پاسخ', notes:'یادداشت‌های استاد', tasks:'تمرین‌های اختصاصی' }
 const questionLabels: Record<QuestionStatus,string> = {open:'باز',answered:'پاسخ داده شده',closed:'بسته شده'}
 const taskLabels:Record<TaskStatus|'edited'|'archived',string> = {
   assigned:'اختصاص داده شده',in_progress:'در حال انجام',submitted:'ارسال برای بررسی',needs_revision:'نیازمند اصلاح',
@@ -109,7 +109,7 @@ function ReceiptButton({section,ids,shown}:{section:keyof CommunicationCounts;id
 const speaker=(id:string,person:Person) => id===person.id ? (person.role==='student'?'شما · هنرجو':'شما · مدرس')
   : person.role==='student'?'مدرس':'هنرجو'
 
-function Chat({person}:{person:Person}) {
+export function Chat({person}:{person:Person}) {
   const {data,error}=useCommunication(messages)
   const [history,setHistory]=useState<DirectMessage[]>([])
   const [more,setMore]=useState<boolean|null>(null)
@@ -140,7 +140,7 @@ function Chat({person}:{person:Person}) {
     finally {setPaging(false)}
   }
   return <Card className="feedback-card communication-panel">
-    <h2>گفتگوی خصوصی</h2><ErrorText message={error||olderError||action.error}/>
+    <ErrorText message={error||olderError||action.error}/>
     <ReceiptButton section="chat" ids={incoming} shown={receiptError}/>
     {all.length>0 && (more??data?.length===messagePageSize) &&
       <Button className="button-outline" disabled={paging} onClick={()=>void older()}>پیام‌های قبلی</Button>}
@@ -407,8 +407,9 @@ function TeachingPanels({tab,person}:{tab:'questions'|'notes'|'tasks';person:Per
 export default function ClassesHub({person,counts}:{person:Person;counts?:CommunicationCounts}) {
   const [params,setParams]=useSearchParams()
   const selection=params.get('view')
-  const tab=selection==='chat'||selection==='questions'||selection==='notes'||selection==='tasks'?selection:'lessons'
-  return <section className="communication-hub" aria-label="کلاس‌ها و گفتگو">
+  if (selection === 'chat') return <Navigate to="/chat" replace />
+  const tab=selection==='questions'||selection==='notes'||selection==='tasks'?selection:'lessons'
+  return <section className="communication-hub" aria-label="کلاس‌ها">
     <div className="communication-tabs" role="group" aria-label="بخش کلاس‌ها">
       {(Object.keys(labels) as Tab[]).map((value) => {
         const Icon = tabIcons[value]
@@ -426,6 +427,6 @@ export default function ClassesHub({person,counts}:{person:Person;counts?:Commun
         </Button>
       })}
     </div>
-    {tab==='lessons'?<Lessons role={person.role}/>:tab==='chat'?<Chat person={person}/>:<TeachingPanels tab={tab} person={person}/>}
+    {tab==='lessons'?<Lessons role={person.role}/>:<TeachingPanels tab={tab} person={person}/>}
   </section>
 }

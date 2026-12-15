@@ -1,8 +1,7 @@
-import * as Menu from '@radix-ui/react-dropdown-menu'
-import { Download, LogOut, Minus, Plus, UserRound, X } from 'lucide-react'
+import { Minus, Plus, X } from 'lucide-react'
 import { useId, useLayoutEffect, useRef } from 'react'
 import type { ComponentProps, CSSProperties, ReactNode } from 'react'
-import { APP_NAME, APP_VERSION } from './config'
+import { APP_NAME } from './config'
 
 export function Wordmark() {
   return <bdi className="wordmark" lang="en" dir="ltr">{APP_NAME}</bdi>
@@ -120,37 +119,5 @@ export function Dialog({ title, open, onClose, children }: {
         {children}
       </div>}
     </dialog>
-  )
-}
-
-export function AccountMenu({ name, role, busy, onSignOut, onExport }: {
-  name: string
-  role: string
-  busy: boolean
-  onSignOut: () => void
-  onExport: () => void
-}) {
-  return (
-    <Menu.Root dir="rtl">
-      <Menu.Trigger asChild>
-        <button type="button" className="account-trigger" aria-label="منوی حساب کاربری" aria-busy={busy}>
-          <span className="avatar" aria-hidden="true"><UserRound size={18} strokeWidth={1.55} /></span>
-        </button>
-      </Menu.Trigger>
-      <Menu.Portal>
-        <Menu.Content className="account-menu" align="end" sideOffset={8} collisionPadding={16}>
-          <Menu.Label className="account-label"><bdi>{name}</bdi><span>{role}</span></Menu.Label>
-          <Menu.Label className="app-version account-version">نسخه <bdi>{APP_VERSION}</bdi></Menu.Label>
-          <Menu.Separator className="menu-separator" />
-          <Menu.Item className="menu-item" disabled={busy} onSelect={onExport}>
-            <Download size={17} aria-hidden="true" />دریافت داده‌ها
-          </Menu.Item>
-          <Menu.Item className="menu-item" disabled={busy} onSelect={onSignOut}>
-            <LogOut size={17} aria-hidden="true" />
-            {busy ? 'در حال خروج…' : 'خروج از حساب'}
-          </Menu.Item>
-        </Menu.Content>
-      </Menu.Portal>
-    </Menu.Root>
   )
 }

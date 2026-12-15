@@ -721,3 +721,63 @@ body:has(.practice-dialog[open]) { overflow: hidden; }
 .instructor-management { border: 1px solid var(--color-warm-border); border-radius: 1rem; }
 .instructor-management .instructor-library { margin-block-start: .8rem; }
 .instructor-management .instructor-library .exercise-more { min-inline-size: 2.75rem; min-block-size: 2.75rem; }
+
+/* Global communication and account */
+.header-actions { display: flex; justify-self: end; gap: .35rem; }
+.header-actions .button.icon-button {
+  position: relative; flex: none; display: inline-flex; align-items: center; justify-content: center;
+  background: linear-gradient(145deg, #ffffffbf, #f8e6ce80);
+  backdrop-filter: blur(14px) saturate(135%); box-shadow: var(--glass-shadow);
+}
+.header-actions .chat-count {
+  position: absolute; top: -4px; right: -3px; direction: ltr; border-radius: 1rem;
+  padding: 0 .24rem; min-width: 1.15rem; line-height: 1.15rem; text-align: center;
+  color: white; background: #90420d; border: 1px solid var(--color-ivory); font-size: .68rem;
+}
+.communication-tabs { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.communication-tabs .button { padding-inline: .25rem; gap: .3rem; white-space: normal; flex-wrap: wrap; }
+.secondary-heading { display: flex; align-items: center; gap: .75rem; padding-block: .6rem; }
+.secondary-heading h1 { font-size: 1.15rem; font-weight: 750; }
+.profile-page, .chat-page { max-inline-size: 32rem; margin-inline: auto; }
+.profile-page, .profile-security { display: grid; gap: .85rem; }
+.profile-identity, .profile-security { padding: clamp(1rem, 4vw, 1.5rem); }
+.profile-identity { display: flex; gap: 1rem; align-items: center; overflow-wrap: anywhere; }
+.profile-identity .avatar { flex: none; inline-size: 3.5rem; block-size: 3.5rem; }
+.profile-page h2 { font-size: 1.05rem; font-weight: 750; }
+.profile-identity span, .profile-identity p { color: var(--color-muted-ink); font-size: .9rem; }
+.profile-security h2 { display: flex; gap: .5rem; align-items: center; }
+.profile-security [role="status"] { color: #355a27; }
+.profile-page .logout-action { color: #882e1f; }
+.profile-page .app-version { text-align: center; padding: .5rem; }
+.password-entry { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .5rem; align-items: center; }
+.password-entry input { min-width: 0; scroll-margin-block: 1rem; }
+.profile-page fieldset { min-inline-size: 0; }
+.profile-page .practice-dialog {
+  max-block-size: min(89dvh, calc(var(--visible-height, 100dvh) - 2rem));
+  inset-block: calc(var(--visible-top, 0px) + env(safe-area-inset-top))
+    calc(100dvh - var(--visible-height, 100dvh) - var(--visible-top, 0px) + env(safe-area-inset-bottom));
+  margin-block: auto;
+}
+.chat-page { max-inline-size: 44rem; display: flex; flex-direction: column; block-size: min(46rem, calc(100dvh - 14rem)); min-block-size: 21rem; }
+.chat-page .communication-panel { display: flex; flex-direction: column; gap: .65rem; flex: 1; min-height: 0; overflow: auto; }
+.chat-page .chat-log { flex: 1; min-height: 4rem; max-block-size: none; }
+.chat-page .practice-form { grid-template-columns: minmax(0, 1fr) auto; align-items: end; }
+.chat-page textarea { min-block-size: 3rem; max-block-size: 7rem; }
+@media (max-width: 44rem) {
+  .communication-tabs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .communication-tabs .button { font-size: .8rem; }
+  .conversation .journal-header, .conversation .journal-nav { display: none; }
+  .conversation .journal-main { padding-block: env(safe-area-inset-top) max(.6rem, env(safe-area-inset-bottom)); }
+  .conversation .chat-page {
+    block-size: calc(var(--visible-height, 100dvh) - env(safe-area-inset-top) - max(.6rem, env(safe-area-inset-bottom)));
+    min-block-size: 0;
+  }
+}
+@media (max-width: 26rem) {
+  .header-inner.shell-width { padding-inline: max(.45rem, env(safe-area-inset-left), env(safe-area-inset-right)); }
+  .header-actions { gap: .12rem; }
+  .journal-brand { padding-inline: 0; }
+  .journal-brand .wordmark { font-size: clamp(1.48rem, calc(12vw - .9rem), 2.2rem); }
+  .journal-brand > span { font-size: .68rem; }
+  .journal-brand > span::before, .journal-brand > span::after { display: none; }
+}
