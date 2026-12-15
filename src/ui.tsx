@@ -2,7 +2,7 @@ import * as Menu from '@radix-ui/react-dropdown-menu'
 import { Download, LogOut, Minus, Plus, UserRound, X } from 'lucide-react'
 import { useId, useLayoutEffect, useRef } from 'react'
 import type { ComponentProps, CSSProperties, ReactNode } from 'react'
-import { APP_NAME } from './config'
+import { APP_NAME, APP_VERSION } from './config'
 
 export function Wordmark() {
   return <bdi className="wordmark" lang="en" dir="ltr">{APP_NAME}</bdi>
@@ -140,6 +140,7 @@ export function AccountMenu({ name, role, busy, onSignOut, onExport }: {
       <Menu.Portal>
         <Menu.Content className="account-menu" align="end" sideOffset={8} collisionPadding={16}>
           <Menu.Label className="account-label"><bdi>{name}</bdi><span>{role}</span></Menu.Label>
+          <Menu.Label className="app-version account-version">نسخه <bdi>{APP_VERSION}</bdi></Menu.Label>
           <Menu.Separator className="menu-separator" />
           <Menu.Item className="menu-item" disabled={busy} onSelect={onExport}>
             <Download size={17} aria-hidden="true" />دریافت داده‌ها

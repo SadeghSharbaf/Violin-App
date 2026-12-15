@@ -1,4 +1,4 @@
-import { CalendarDays, ClipboardCheck, TriangleAlert } from 'lucide-react'
+import { CalendarDays, ChevronLeft, ClipboardCheck, ListChecks } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { LOCALE, TIME_ZONE } from './config'
 import type { Role } from './database'
@@ -23,12 +23,12 @@ export function TeachingSummary({ role }: { role: Role }) {
   const corrections = data.exercises
   return <div className="teaching-summary feedback-stack">
     <Card className="feedback-card">
-      <h2 className="feedback-icon-title"><TriangleAlert size={20} />اشتباه‌های فعال</h2>
+      <h2 className="feedback-icon-title"><ListChecks size={20} aria-hidden="true" />اشتباه‌های فعال</h2>
       <p className="feedback-meta">{number.format(active.length)} فعال · {number.format(awaiting.length)} در انتظار بررسی</p>
       {important.map(({ item, current, total }) => <Link className="feedback-link" key={item.id} to={'/journal?mistake=' + item.id}>
         {item.title} · {item.status === 'awaiting_review' ? 'در انتظار بررسی استاد' : recurrenceLabel(total, current)}
       </Link>)}
-      <Link className="feedback-link" to="/journal">بانک اشتباهات</Link>
+      <Link className="feedback-link summary-action" to="/journal">بانک اشتباهات<ChevronLeft size={17} aria-hidden="true" /></Link>
     </Card>
     {!!corrections.length && <Card className="feedback-card"><h2>تمرین‌های اصلاحی جاری</h2>
       {corrections.map((row) => <Link key={row.id} className="feedback-link" to={'/journal?mistake=' + row.mistake_id}>
@@ -36,13 +36,13 @@ export function TeachingSummary({ role }: { role: Role }) {
       </Link>)}
     </Card>}
     <Card className="feedback-card">
-      <h2 className="feedback-icon-title"><ClipboardCheck size={20} />آخرین ارزیابی مدرس</h2>
+      <h2 className="feedback-icon-title"><ClipboardCheck size={20} aria-hidden="true" />آخرین ارزیابی مدرس</h2>
       {latest && latest.score !== null ? <p>{dateLabel(latest.lesson_date)} · {number.format(latest.score)} از ۱۰</p>
         : <p className="feedback-meta">هنوز ارزیابی نهایی ثبت نشده است.</p>}
-      <Link className="feedback-link" to="/lessons">تاریخچهٔ کلاس‌ها</Link>
+      <Link className="feedback-link summary-action" to="/lessons">تاریخچهٔ کلاس‌ها<ChevronLeft size={17} aria-hidden="true" /></Link>
     </Card>
     {role === 'instructor' && <Card className="feedback-card">
-      <h2 className="feedback-icon-title"><CalendarDays size={20} />جلسهٔ پیش‌رو</h2>
+      <h2 className="feedback-icon-title"><CalendarDays size={20} aria-hidden="true" />جلسهٔ پیش‌رو</h2>
       <p>{upcoming ? dateLabel(upcoming.lesson_date) : 'زمان جلسه هنوز ثبت نشده است.'}</p>
       <div className="feedback-actions">
         <Link className="feedback-link" to="/lessons?new=1">ثبت جلسه جدید</Link>

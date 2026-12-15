@@ -1,3 +1,4 @@
+import { CalendarDays, ClipboardList, MessageCircle, MessagesSquare, NotebookPen } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { FormEvent, ReactNode } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
@@ -11,6 +12,7 @@ import { Badge, Button, Card, Dialog, Input, Select, Textarea } from './ui'
 
 type Person = Pick<Profile,'id'|'role'>
 type Tab = 'lessons'|keyof CommunicationCounts
+const tabIcons = { lessons: CalendarDays, chat: MessageCircle, questions: MessagesSquare, notes: NotebookPen, tasks: ClipboardList }
 const labels: Record<Tab,string> = { lessons:'جلسه‌ها', chat:'گفتگو', questions:'پرسش و پاسخ', notes:'یادداشت‌های استاد', tasks:'تمرین‌های اختصاصی' }
 const questionLabels: Record<QuestionStatus,string> = {open:'باز',answered:'پاسخ داده شده',closed:'بسته شده'}
 const taskLabels:Record<TaskStatus|'edited'|'archived',string> = {
@@ -409,11 +411,21 @@ export default function ClassesHub({person,counts}:{person:Person;counts?:Commun
   const tab=selection==='chat'||selection==='questions'||selection==='notes'||selection==='tasks'?selection:'lessons'
   return <section className="communication-hub" aria-label="کلاس‌ها و گفتگو">
     <div className="communication-tabs" role="group" aria-label="بخش کلاس‌ها">
-      {(Object.keys(labels) as Tab[]).map(value=><Button key={value} className="button-outline" aria-pressed={tab===value}
-        onClick={()=>{const next=new URLSearchParams(params);next.delete('lesson');next.delete('new');next.delete('criticism');next.delete('task')
-          if(value==='lessons')next.delete('view');else next.set('view',value);setParams(next)}}>
-        {labels[value]} {value!=='lessons'&&counts&&counts[value]>0&&<Badge aria-label={number.format(counts[value])+' مورد تازه'}>{number.format(counts[value])}</Badge>}
-      </Button>)}
+      {(Object.keys(labels) as Tab[]).map((value) => {
+        const Icon = tabIcons[value]
+        return <Button key={value} className="button-outline" aria-pressed={tab === value} onClick={() => {
+          const next = new URLSearchParams(params)
+          for (const key of ['lesson', 'new', 'criticism', 'task']) next.delete(key)
+          if (value === 'lessons') next.delete('view')
+          else next.set('view', value)
+          setParams(next)
+        }}>
+          <Icon size={18} strokeWidth={1.7} aria-hidden="true" />
+          {labels[value]}
+          {value !== 'lessons' && counts && counts[value] > 0 &&
+            <Badge aria-label={number.format(counts[value]) + ' مورد تازه'}>{number.format(counts[value])}</Badge>}
+        </Button>
+      })}
     </div>
     {tab==='lessons'?<Lessons role={person.role}/>:tab==='chat'?<Chat person={person}/>:<TeachingPanels tab={tab} person={person}/>}
   </section>

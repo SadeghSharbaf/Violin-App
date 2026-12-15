@@ -40,8 +40,8 @@ export function GrowthPeriods(props: Props) {
   const reduced = useSyncExternalStore(subscribe,prefersReducedMotion,() => true)
   const fallback = <NativePeriods {...props} />
   if (!OfficialTabs || reduced) return fallback
-  return <div className="dark growth-glass-tabs"><Suspense fallback={fallback}>
+  return <div className="growth-glass-tabs"><Suspense fallback={fallback}>
     <OfficialTabs {...props} options={options} aria-label="بازهٔ گزارش" size="lg"
-      className="growth-official-tabs" highlightClassName="bg-[#7a4527]" />
+      className="growth-official-tabs" highlightClassName="bg-[#f3d9a8]" />
   </Suspense></div>
 }

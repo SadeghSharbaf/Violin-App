@@ -2,7 +2,7 @@ import { Eye, EyeOff, LockKeyhole, LogIn, Mail } from 'lucide-react'
 import { useState } from 'react'
 import type { FormEvent, ReactNode } from 'react'
 import { signIn } from './auth'
-import { APP_SUBTITLE } from './config'
+import { APP_SUBTITLE, APP_VERSION } from './config'
 import { Button, Input, Ornament, Wordmark } from './ui'
 
 export function Entrance({ children }: { children: ReactNode }) {
@@ -12,6 +12,7 @@ export function Entrance({ children }: { children: ReactNode }) {
         <Ornament />
         <Wordmark />
         <p>{APP_SUBTITLE}</p>
+        <small className="app-version">نسخه <bdi>{APP_VERSION}</bdi></small>
         <Ornament />
       </header>
       <div className="entrance-art" aria-hidden="true" />

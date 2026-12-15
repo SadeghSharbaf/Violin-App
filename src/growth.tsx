@@ -1,7 +1,8 @@
+import { ChartNoAxesColumnIncreasing, Clock3, Gauge, Target } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import type { FormEvent, ReactNode } from 'react'
 import { Link } from 'react-router-dom'
-import { LOCALE } from './config'
+import { LOCALE, TIME_ZONE } from './config'
 import type { GoalAction, GoalStatus, MonthlyGoal, PracticeCategory, Role } from './database'
 import { actOnGoal, dateLabel, exerciseSeries, growthRange, growthStudent, loadGrowth, loadMistakeGrowth, periodLabels, practiceBars, saveGoal } from './growth-data'
 import type { GoalDraft, Period } from './growth-data'
@@ -11,6 +12,7 @@ import { PracticeWorkspace } from './practice'
 import { Badge, Button, Card, Dialog, Input, Select, Textarea } from './ui'
 
 const number = new Intl.NumberFormat(LOCALE, { maximumFractionDigits: 2 })
+const chartDay = new Intl.DateTimeFormat(LOCALE, { day: 'numeric', timeZone: TIME_ZONE })
 const categoryList: PracticeCategory[] = ['bowing','touch','without_bow','general']
 const statuses: Record<GoalStatus,string> = {
   draft: 'پیش‌نویس', active: 'فعال', achieved: 'محقق‌شده', not_achieved: 'محقق‌نشده', deferred: 'به‌تعویق‌افتاده',
@@ -30,16 +32,18 @@ function Field({ label, children }: { label: string; children: ReactNode }) {
 }
 
 function Bars({ title, values, max }: { title: string; values: { key: string; label: string; value: number; text: string; planned?:number }[]; max: number }) {
+  const dense = values.length > 10
+  const tickInterval = Math.ceil(values.length / 6)
   return <figure className="growth-chart">
     <figcaption>{title}</figcaption>
-    <ol style={{ gridTemplateColumns: 'repeat(' + values.length + ', minmax(0, 1fr))' }}>
-      {values.map((entry) => <li key={entry.key} title={entry.label + ' · ' + entry.text}>
+    <ol className={dense ? 'growth-chart-dense' : undefined} style={{ gridTemplateColumns: 'repeat(' + values.length + ', minmax(0, 1fr))' }}>
+      {values.map((entry, index) => <li className={index % tickInterval === 0 ? 'chart-tick' : undefined} key={entry.key} title={entry.label + ' · ' + entry.text}>
         <span className="sr-only">{entry.label}، {entry.text}</span>
         <span className="growth-bar" aria-hidden="true">
           <span style={{ height: Math.max(0,entry.value / max * 100) + '%' }} />
           {entry.planned!==undefined&&<span className="planned-bar" style={{height:entry.planned/max*100+'%'}}/>}
         </span>
-        <small aria-hidden="true">{entry.label}</small>
+        <small aria-hidden="true">{dense ? chartDay.format(new Date(entry.key + 'T12:00:00+03:30')) : entry.label}</small>
       </li>)}
     </ol>
     <details className="growth-chart-values">
@@ -66,7 +70,15 @@ function PracticeChart({data,range,period}:{data:Data;range:Range;period:Period}
     }
   } else if(mode==='exercise')totals=selected?.actual??new Map()
   const daily=period==='week'||(mode==='exercise'&&granularity==='daily'&&period!=='quarter')||mode==='category'&&period==='month'
-  const planned=mode==='exercise'&&selected?.planned.size?practiceBars(range,selected.planned,period,daily):[]
+  const plannedTotals = mode === 'exercise' ? selected?.planned ?? new Map<string, number>() : new Map<string, number>()
+  if (mode !== 'exercise') {
+    for (const item of data.items) {
+      if (!item.is_active || (mode === 'category' && item.category !== category)) continue
+      const day = data.planDates.get(item.plan_id)
+      if (day) plannedTotals.set(day, (plannedTotals.get(day) ?? 0) + item.planned_seconds)
+    }
+  }
+  const planned = plannedTotals.size ? practiceBars(range, plannedTotals, period, daily) : []
   const perBucket=new Map(planned.map(row=>[row.day,row.seconds]))
   const bars=practiceBars(range,totals,period,daily)
   const maximum=Math.max(1,...bars.map(row=>row.seconds),...planned.map(row=>row.seconds))
@@ -89,7 +101,10 @@ function PracticeChart({data,range,period}:{data:Data;range:Range;period:Period}
       </Select></Field>}
     </div>
     {mode==='exercise'&&selected&&<p className="feedback-meta">{number.format(actualCount)} روز با ثبت این تمرین در بازه</p>}
-    {planned.length>0&&<p className="feedback-meta">کهربایی: زمان واقعی · عاجی: زمان برنامه</p>}
+    {planned.length > 0 && <ul className="growth-legend">
+      <li><span aria-hidden="true" />تمرین واقعی</li>
+      <li><span aria-hidden="true" />زمان برنامه</li>
+    </ul>}
     {actualCount||planned.length?<Bars title={daily?'مدت تمرین روزانه':'مدت تمرین در هر گروه هفت‌روزه'} max={maximum} values={bars.map((bar)=>{
       const expected=perBucket.get(bar.day)
       return {key:bar.day,label:dateLabel(bar.day),value:bar.seconds,planned:expected,
@@ -270,10 +285,9 @@ export default function Growth({ role, userId }: { role: Role; userId: string })
   const data = result?.data
   const active = data?.goals.filter((goal) => goal.month_start === range.month && goal.status === 'active') ?? []
   const remaining = data?.goals.filter((goal) => !active.some((item) => item.id === goal.id)) ?? []
-  const latest = data?.scores.at(-1)
   const goalEntry = (goal: MonthlyGoal) => data && <GoalEntry key={goal.id} goal={goal} data={data} role={role} edit={() => setEditor(goal)} refresh={refresh} />
   return <div className="growth-page">
-    <header className="feedback-heading"><h1>روند رشد</h1><GrowthPeriods value={period} onValueChange={setPeriod} /></header>
+    <header className="feedback-heading growth-heading"><h1><ChartNoAxesColumnIncreasing size={23} strokeWidth={1.7} aria-hidden="true" />روند رشد</h1><GrowthPeriods value={period} onValueChange={setPeriod} /></header>
     {period==='week'&&<div className="growth-chart-controls"><Field label="هفتهٔ گزارش"><Select value={weeksAgo}
       onChange={(event)=>setWeeksAgo(Number(event.target.value))}>
       {Array.from({length:9},(_,index)=><option key={index} value={index}>{index===0?'هفتهٔ جاری':dateLabel(growthRange('week',index).from)}</option>)}
@@ -283,11 +297,11 @@ export default function Growth({ role, userId }: { role: Role; userId: string })
     {data && <>
       <Card className="growth-content">
         <div><h2>نمای کلی {periodLabels[period]}</h2><p className="feedback-meta">{dateLabel(range.from)} تا {dateLabel(range.through)}</p></div>
-        <dl className="growth-metrics">
-          <div><dt>تمرین واقعی</dt><dd>{formatDuration(data.metrics.actual)}</dd></div>
-          <div><dt>پایبندی به برنامه</dt><dd>{data.metrics.adherence === null ? '—' : number.format(data.metrics.adherence) + '٪'}</dd></div>
-          {period==='week'&&<div><dt>میانگین روزانهٔ هفته</dt><dd>{number.format(data.metrics.actual / 60 / range.days)} دقیقه</dd></div>}
-          <div><dt>آخرین امتیاز در بازه</dt><dd>{latest?.score != null ? number.format(latest.score) + ' از ۱۰' : '—'}</dd></div>
+        <dl className="growth-metrics growth-headline-metrics">
+          <div><dt><Clock3 aria-hidden="true" />تمرین واقعی</dt><dd>{formatDuration(data.metrics.actual)}</dd></div>
+          <div><dt><Gauge aria-hidden="true" />پایبندی به برنامه</dt><dd>{data.metrics.adherence === null ? '—' : number.format(data.metrics.adherence) + '٪'}</dd></div>
+          <div><dt><Target aria-hidden="true" />{period === 'week' ? 'میانگین روزانهٔ هفته' : 'زمان برنامه'}</dt>
+            <dd>{period === 'week' ? number.format(data.metrics.actual / 60 / range.days) + ' دقیقه' : formatDuration(data.metrics.planned)}</dd></div>
         </dl>
         <PracticeChart data={data} range={range} period={period}/>
       </Card>

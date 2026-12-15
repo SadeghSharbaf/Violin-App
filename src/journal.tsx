@@ -1,4 +1,4 @@
-import { BookOpen, CalendarDays, ChartNoAxesCombined, House } from 'lucide-react'
+import { BookOpen, CalendarDays, ChartNoAxesColumnIncreasing, House } from 'lucide-react'
 import { lazy, Suspense, useLayoutEffect, useRef, useState } from 'react'
 import type { CSSProperties } from 'react'
 import { Link, Navigate, Route, Routes, useLocation } from 'react-router-dom'
@@ -18,8 +18,8 @@ const roleLabels = { student: 'هنرجو', instructor: 'مدرس' }
 
 const destinations = [
   { path: '/', label: 'خانه', icon: House },
-  { path: '/growth', label: 'روند رشد', icon: ChartNoAxesCombined },
   { path: '/lessons', label: 'کلاس‌ها', icon: CalendarDays },
+  { path: '/growth', label: 'روند رشد', icon: ChartNoAxesColumnIncreasing },
   { path: '/journal', label: 'دفتر رشد', icon: BookOpen },
 ] as const
 

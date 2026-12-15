@@ -1,5 +1,6 @@
+import * as Menu from '@radix-ui/react-dropdown-menu'
 import {
-  ArrowDown, ArrowUp, Check, Clock3, Crosshair, Hand, History, Layers3, ListChecks, Music2, MoreHorizontal, Pause, Pencil, Play, Plus,
+  ArrowDown, ArrowUp, Check, Clock3, Crosshair, Fingerprint, Hand, History, Layers3, ListChecks, Music2, MoreHorizontal, Pause, Pencil, Play, Plus,
   RotateCcw, Trash2, TriangleAlert,
 } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
@@ -24,7 +25,7 @@ import type { PracticeSnapshot } from './practice-data'
 import { Badge, Button, Card, Dialog, DurationInput, Input, Progress, ProgressRing, Select, Textarea } from './ui'
 
 const categoryOrder: PracticeCategory[] = ['bowing', 'touch', 'without_bow', 'general']
-const exerciseIcons = { bowing: Pencil, touch: Hand, without_bow: Hand, general: Music2 }
+const exerciseIcons = { bowing: Pencil, touch: Fingerprint, without_bow: Hand, general: Music2 }
 const reasonOrder: PracticeReason[] = ['time', 'fatigue', 'busy', 'motivation', 'planned_rest', 'illness', 'other']
 const dateLabel = new Intl.DateTimeFormat(LOCALE, { dateStyle: 'full', timeZone: TIME_ZONE })
 
@@ -502,12 +503,36 @@ export function PracticeWorkspace({ userId, role, growth = false, onHistoryChang
                 <div className="exercise-progress"><Progress value={percent} label={`پیشرفت ${item.title}`} /><small>{formatDuration(completed)} از {formatDuration(item.planned_seconds)}</small><span className="completion-label">{completed >= item.planned_seconds ? 'تکمیل‌شده' : completed ? 'در حال تکمیل' : 'شروع‌نشده'}</span></div>
               </div>
               <div className="exercise-tools">
-                <button className="round-play" aria-label={`شروع ${item.title}`} disabled={!isToday || busy || Boolean(timer) || Boolean(pending)} onClick={() => void beginTimer(item)}><Play size={16} fill="currentColor" /></button>
-                <button className="exercise-more" aria-label={`ویرایش ${item.title}`} disabled={!isToday || Boolean(timer) || busy} onClick={() => setEditor({ id: item.id, title: item.title, category: item.category, duration: Math.round(item.planned_seconds / 60), description: item.description, exerciseId: item.exercise_id })}><Pencil size={16} /></button>
-                <button className="exercise-more" aria-label="ثبت دستی تمرین" onClick={() => setLogTarget(item)}><Clock3 size={17} /></button>
-                <button className="exercise-more reorder-button" aria-label="جابجایی به بالا" disabled={!isToday || Boolean(timer) || !index || busy} onClick={() => void moveItem(item, -1)}><ArrowUp size={16} /></button>
-                <button className="exercise-more reorder-button" aria-label="جابجایی به پایین" disabled={!isToday || Boolean(timer) || index === snapshot.items.length - 1 || busy} onClick={() => void moveItem(item, 1)}><ArrowDown size={16} /></button>
-                <button className="exercise-more remove-button" aria-label="حذف تمرین از برنامه" disabled={!isToday || Boolean(timer) || busy} onClick={() => window.confirm(`«${item.title}» از برنامهٔ امروز حذف شود؟`) && void removePlanItem(item)}><Trash2 size={16} /></button>
+                <button className="round-play" aria-label={`شروع ${item.title}`} disabled={!isToday || busy || Boolean(timer) || Boolean(pending)} onClick={() => void beginTimer(item)}><Play size={19} strokeWidth={1.7} aria-hidden="true" /></button>
+                <Menu.Root dir="rtl">
+                  <Menu.Trigger asChild>
+                    <button className="exercise-more" aria-label={'مدیریت ' + item.title}>
+                      <MoreHorizontal size={20} strokeWidth={1.7} aria-hidden="true" />
+                    </button>
+                  </Menu.Trigger>
+                  <Menu.Portal>
+                    <Menu.Content className="account-menu exercise-menu" align="end" sideOffset={6} collisionPadding={12}>
+                      <Menu.Item className="menu-item" disabled={!isToday || Boolean(timer) || busy}
+                        onSelect={() => setEditor({ id: item.id, title: item.title, category: item.category, duration: Math.round(item.planned_seconds / 60), description: item.description, exerciseId: item.exercise_id })}>
+                        <Pencil aria-hidden="true" />ویرایش تمرین
+                      </Menu.Item>
+                      <Menu.Item className="menu-item" onSelect={() => setLogTarget(item)}>
+                        <Clock3 aria-hidden="true" />ثبت دستی تمرین
+                      </Menu.Item>
+                      <Menu.Item className="menu-item" disabled={!isToday || Boolean(timer) || !index || busy} onSelect={() => void moveItem(item, -1)}>
+                        <ArrowUp aria-hidden="true" />جابه‌جایی به بالا
+                      </Menu.Item>
+                      <Menu.Item className="menu-item" disabled={!isToday || Boolean(timer) || index === snapshot.items.length - 1 || busy} onSelect={() => void moveItem(item, 1)}>
+                        <ArrowDown aria-hidden="true" />جابه‌جایی به پایین
+                      </Menu.Item>
+                      <Menu.Separator className="menu-separator" />
+                      <Menu.Item className="menu-item remove-button" disabled={!isToday || Boolean(timer) || busy}
+                        onSelect={() => { if (window.confirm('«' + item.title + '» از برنامهٔ امروز حذف شود؟')) void removePlanItem(item) }}>
+                        <Trash2 aria-hidden="true" />حذف از برنامه
+                      </Menu.Item>
+                    </Menu.Content>
+                  </Menu.Portal>
+                </Menu.Root>
               </div>
             </li>
           })}</ol> : <p className="compact-empty">برای این روز برنامه‌ای ثبت نشده است.</p>}

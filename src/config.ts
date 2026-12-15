@@ -1,3 +1,6 @@
+declare const __APP_VERSION__: string
+
+export const APP_VERSION = __APP_VERSION__
 export const APP_NAME = 'Crescendo'
 export const APP_SUBTITLE = 'دفتر تمرین ویولن'
 export const TIME_ZONE = 'Asia/Tehran'
